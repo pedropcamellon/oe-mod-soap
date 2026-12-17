@@ -1,0 +1,21 @@
+{
+    "name": "pedropcamellon/oe-mod-soap",
+    "description": "OpenEMR provider-side SOAP note tools",
+    "type": "openemr-module",
+    "license": "GPL-3.0-only",
+    "authors": [
+        {
+            "name": "Pedro P. Camellon",
+            "email": "pedropcamellon@gmail.com"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "php": ">=8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "OpenEMR\\Modules\\Soap\\": "src/"
+        }
+    }
+}
