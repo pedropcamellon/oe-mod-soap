@@ -1,0 +1,40 @@
+<?php
+
+namespace {
+    /**
+     * @param array<int|string, mixed> $binds
+     */
+    function sqlStatementThrowException(string $sql, array $binds = []): mixed
+    {
+    }
+}
+
+namespace OpenEMR\Common\Acl {
+    class AclExtended
+    {
+        public static function addObjectSectionAcl(string $name, string $title): void
+        {
+        }
+
+        public static function addObjectAcl(string $section, string $sectionTitle, string $object, string $objectTitle): void
+        {
+        }
+    }
+}
+
+namespace OpenEMR\Gacl {
+    class GaclApi
+    {
+        public function get_object_section_section_id(string $title, string $name, string $type): int|string|false|null
+        {
+        }
+
+        public function get_object_id(string $section, string $object, string $type): int|string|false|null
+        {
+        }
+
+        public function del_object_section(int|string $sectionId, string $type, bool $deleteObjects): bool
+        {
+        }
+    }
+}

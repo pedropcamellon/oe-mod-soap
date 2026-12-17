@@ -1,0 +1,10 @@
+parameters:
+    level: 6
+    paths:
+        - src
+    excludePaths:
+        analyseAndScan:
+            - tests
+            - vendor
+    bootstrapFiles:
+        - phpstan-bootstrap.php
