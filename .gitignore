@@ -1,4 +1,7 @@
 /vendor/
+.phpunit.cache/
+.phpunit.result.cache
+.phpstan/
 /node_modules/
 .env
 .env.*

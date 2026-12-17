@@ -1,0 +1,88 @@
+name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}
+
+services:
+  mysql:
+    image: mariadb:10.11
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASS:-root}
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: openemr
+      MYSQL_USER: ${MYSQL_USER:-openemr}
+      MYSQL_PASSWORD: ${MYSQL_PASS:-openemr}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  composer:
+    image: composer:2
+    working_dir: /app
+    command: ["install", "--no-interaction", "--prefer-dist", "--no-progress"]
+    environment:
+      COMPOSER_CACHE_DIR: /composer-cache
+    volumes:
+      - .:/app
+      - composer_cache:/composer-cache
+
+  openemr:
+    image: openemr/openemr:${OPENEMR_TAG:-8.6.0}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      composer:
+        condition: service_completed_successfully
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        set -eu &&
+        module_dir=/var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-mod-soap &&
+        mkdir -p "$$module_dir" &&
+        find "$$module_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + &&
+        tar -C /module-source --exclude=.git --exclude=.env --exclude='.env.*' -cf - . | tar -C "$$module_dir" -xf - &&
+        chown -R apache:root "$$module_dir" &&
+        exec ./openemr.sh
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_ROOT_USER: root
+      MYSQL_ROOT_PASS: ${MYSQL_ROOT_PASS:-root}
+      MYSQL_USER: ${MYSQL_USER:-openemr}
+      MYSQL_PASS: ${MYSQL_PASS:-openemr}
+      OE_USER: ${OE_USER:-admin}
+      OE_PASS: ${OE_PASS:-pass}
+    ports:
+      - "${OPENEMR_HTTP_PORT:-8310}:80"
+      - "${OPENEMR_HTTPS_PORT:-9310}:443"
+    volumes:
+      - ./docker/mysql-client.cnf:/root/.my.cnf:ro
+      - .:/module-source:ro
+      - module_runtime:/var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-mod-soap
+      - openemr_sites:/var/www/localhost/htdocs/openemr/sites
+      - openemr_logs:/var/log
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -kfsS https://127.0.0.1/interface/login/login.php >/dev/null",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+
+volumes:
+  mysql_data:
+    name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_mysql
+  composer_cache:
+    name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_composer_cache
+  module_runtime:
+    name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_module_runtime
+  openemr_sites:
+    name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_sites
+  openemr_logs:
+    name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_logs
