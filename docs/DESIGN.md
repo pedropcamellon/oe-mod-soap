@@ -1,8 +1,15 @@
 # Design questions
 
-## Candidate features
+## Main goal: local-first refinement
 
-- Is interim, read-only FHIR `DocumentReference` exposure of SOAP notes the first feature to pursue?
+- Which local model (7–8B class on Ollama or vLLM) keeps every fact in the clinician's draft while improving clarity?
+- How should fact checks flag dropped or invented content (for example, a lost negation such as "no trauma")?
+- How are the suggestion and the clinician's final text recorded for audit without writing note text to ordinary logs?
+- How does the clinician apply a suggestion to the unsaved native SOAP form, keeping native save, authorship and ACLs?
+
+## Later candidate: read-only FHIR exposure
+
+- Is interim, read-only FHIR `DocumentReference` exposure of SOAP notes worth pursuing, or should it wait for core support?
 
 ## Event and route approach
 
