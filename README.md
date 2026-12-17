@@ -1,3 +1,3 @@
-# oe-mod-soap-fhir
+# oe-mod-soap
 
-Planning stage; see the local task record `openemrmyproj/tasks/soap-note-ai/soap-fhir-module-stopgap.md`.
+OpenEMR custom module for SOAP notes (planning stage). Separate from the SOAP Assist SMART app (`oe-soap-assist`). See the local task record `openemrmyproj/tasks/soap-note-ai/soap-fhir-module-stopgap.md`.
