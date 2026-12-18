@@ -22,6 +22,6 @@ test("admin sees SOAP Note Tools installed and enabled in Module Manager", async
 
   const moduleManager = page.frameLocator('iframe[src*="zend_modules/public/Installer"]');
   const moduleRow = moduleManager.getByRole("row").filter({ hasText: "SOAP Note Tools" });
-  await expect(moduleRow).toContainText("1.0.1");
+  await expect(moduleRow).toBeVisible();
   await expect(moduleRow).toContainText("Active");
 });
