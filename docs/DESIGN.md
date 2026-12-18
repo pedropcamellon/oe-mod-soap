@@ -15,13 +15,21 @@
 - Do not write to OpenEMR core tables except for normal module-manager and AI-global lifecycle operations.
 - Use synthetic data only. Note text and credentials are not written to ordinary logs; do not log prompts, responses, or endpoint URLs.
 
+## Access and patient context
+
+- Target OpenEMR 8.6.0 and use core `EncounterFormAccess` and `EncounterSensitivityGuard` (both in tag `v8_6_0`), not module-owned ACL or sensitivity SQL.
+- Every note-touching request carries the page's `pid`, `encounter`, and `form_id`. The server checks them against the session and the SOAP form's patient and encounter, rejecting any mismatch.
+- Until [openemr/openemr#16013](https://github.com/openemr/openemr/issues/16013) is fixed, fail closed on every mismatch: never switch the session patient or encounter, and return no note content.
+- Deny therapy-group encounters in v1; support is tracked separately.
+- Check the module ACL object `soap_tools / soap_note_refine` on every action. Installation grants no roles; an administrator grants access.
+
 ## Later design questions
 
 - Which local model and evaluation workflow preserve every fact in clinician-written SOAP drafts?
 - How should suggestions and clinician decisions be audited without putting note text in ordinary logs?
 - How can a suggestion be applied to the unsaved native SOAP form while retaining OpenEMR's native save, authorship, and ACL behavior?
 - Is read-only FHIR `DocumentReference` exposure useful, and how should it avoid conflicts with core routes?
-- Which route, stable-identifier, authorization, sensitivity, and LOINC type approaches should be reviewed with OpenEMR maintainers?
+- Which route, stable-identifier, and LOINC type approaches should be reviewed with OpenEMR maintainers?
 - Should this module be retired if equivalent functionality is added to core?
 - Replace the admin-only decrypted API-key display with a blank-on-save secret field before production use.
 - If cURL is unavailable in the runtime PHP build, add an equivalent mechanism to pin the checked DNS answers before HTTP requests.
