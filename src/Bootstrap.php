@@ -19,6 +19,8 @@ class Bootstrap
 
     private const SCRIPT_FILTER_EVENT = 'html.head.script.filter';
 
+    private const SCRIPT_VERSION = '1.0.1';
+
     public function __construct(private readonly EventDispatcherInterface $eventDispatcher)
     {
     }
@@ -97,7 +99,10 @@ class Bootstrap
         if (!is_array($scripts)) {
             return $event;
         }
-        $scripts[] = $webRoot . '/interface/modules/custom_modules/oe-mod-soap/public/assets/js/soap-draft.js';
+        $scriptRoot = $webRoot . '/interface/modules/custom_modules/oe-mod-soap/public/assets/js/';
+        foreach (['soap-draft-format.js', 'soap-draft-api.js', 'soap-draft-dom.js', 'soap-draft.js'] as $script) {
+            $scripts[] = $scriptRoot . $script . '?v=' . self::SCRIPT_VERSION;
+        }
         call_user_func([$event, 'setScripts'], $scripts);
         return $event;
     }

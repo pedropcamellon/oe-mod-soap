@@ -12,6 +12,7 @@ use OpenEMR\Modules\Soap\AI\ProviderFactory;
 use OpenEMR\Modules\Soap\AI\RefinementProviderInterface;
 use OpenEMR\Modules\Soap\AI\SettingsLoader;
 use OpenEMR\Modules\Soap\Controller\TestConnectionController;
+use OpenEMR\Modules\Soap\Support\Strings;
 
 $session = SessionWrapperFactory::getInstance()->getActiveSession();
 $controller = new TestConnectionController(
@@ -24,7 +25,7 @@ $controller = new TestConnectionController(
 
 $token = $_POST['csrf_token_form'] ?? '';
 $response = $controller->handle(
-    is_string($_SERVER['REQUEST_METHOD'] ?? null) ? $_SERVER['REQUEST_METHOD'] : '',
+    Strings::stringOrEmpty($_SERVER, 'REQUEST_METHOD'),
     is_string($token) ? $token : ''
 );
 

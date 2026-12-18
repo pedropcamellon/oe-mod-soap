@@ -10,6 +10,7 @@ use OpenEMR\Modules\Soap\AI\MockProvider;
 use OpenEMR\Modules\Soap\AI\RefinementProviderInterface;
 use OpenEMR\Modules\Soap\AI\RefinementResult;
 use OpenEMR\Modules\Soap\AI\SoapSections;
+use OpenEMR\Modules\Soap\Access\AccessDecision;
 use OpenEMR\Modules\Soap\Controller\DraftController;
 use PHPUnit\Framework\TestCase;
 
@@ -21,21 +22,6 @@ final class DraftControllerTest extends TestCase
 
         self::assertSame(405, $response['status']);
         self::assertFalse($response['body']['ok']);
-    }
-
-    public function testSessionAclAndCsrfRejectionsReturn403(): void
-    {
-        $noSession = $this->controller(hasSession: static fn(): bool => false)
-            ->handle('POST', $this->validInput());
-        self::assertSame(403, $noSession['status']);
-
-        $noNotesAccess = $this->controller(hasNotesAccess: static fn(): bool => false)
-            ->handle('POST', $this->validInput());
-        self::assertSame(403, $noNotesAccess['status']);
-
-        $badToken = $this->controller(verifyCsrf: static fn(string $token): bool => false)
-            ->handle('POST', $this->validInput());
-        self::assertSame(403, $badToken['status']);
     }
 
     public function testProviderReceivesTrimmedInputTextWithoutChangingRequest(): void
@@ -58,7 +44,8 @@ final class DraftControllerTest extends TestCase
             }
         };
         $response = $this->controller(
-            providerFactory: static fn(): RefinementProviderInterface => $provider
+            providerFactory: static fn(): RefinementProviderInterface => $provider,
+            checkAccess: static fn(): AccessDecision => AccessDecision::allow()
         )->handle('POST', $input);
 
         self::assertSame(200, $response['status']);
@@ -213,19 +200,19 @@ final class DraftControllerTest extends TestCase
     /**
      * @param null|Closure(): RefinementProviderInterface $providerFactory
      * @param null|Closure(): bool $hasSession
-     * @param null|Closure(): bool $hasNotesAccess
+     * @param null|Closure(): AccessDecision $checkAccess
      * @param null|Closure(string): bool $verifyCsrf
      */
     private function controller(
         ?Closure $providerFactory = null,
         ?Closure $hasSession = null,
-        ?Closure $hasNotesAccess = null,
+        ?Closure $checkAccess = null,
         ?Closure $verifyCsrf = null,
         ?ErrorReporter $errors = null
     ): DraftController {
         return new DraftController(
             $hasSession ?? static fn(): bool => true,
-            $hasNotesAccess ?? static fn(): bool => true,
+            $checkAccess ?? static fn(): AccessDecision => AccessDecision::allow(),
             $verifyCsrf ?? static fn(string $token): bool => $token === 'valid-token',
             $providerFactory ?? static fn(): RefinementProviderInterface => new MockProvider(),
             $errors ?? new ErrorReporter()

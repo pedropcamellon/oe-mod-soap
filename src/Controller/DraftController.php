@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenEMR\Modules\Soap\Controller;
 
 use Closure;
+use OpenEMR\Modules\Soap\Access\AccessDecision;
 use OpenEMR\Modules\Soap\AI\ErrorCode;
 use OpenEMR\Modules\Soap\AI\ErrorReporter;
 use OpenEMR\Modules\Soap\AI\RefinementProviderInterface;
@@ -18,13 +19,13 @@ final class DraftController
 
     /**
      * @param Closure(): bool $hasSession
-     * @param Closure(): bool $hasNotesAccess
+     * @param Closure(): AccessDecision $checkAccess
      * @param Closure(string): bool $verifyCsrf
      * @param Closure(): RefinementProviderInterface $providerFactory
      */
     public function __construct(
         private readonly Closure $hasSession,
-        private readonly Closure $hasNotesAccess,
+        private readonly Closure $checkAccess,
         private readonly Closure $verifyCsrf,
         private readonly Closure $providerFactory,
         private readonly ErrorReporter $errors
@@ -57,13 +58,18 @@ final class DraftController
         }
 
         try {
-            if (!(($this->hasSession)()) || !(($this->hasNotesAccess)())) {
+            if (!(($this->hasSession)())) {
                 return $this->httpFailure(403, 'Access denied.');
             }
 
             $token = $input['csrf_token_form'] ?? '';
             if (!is_string($token) || !(($this->verifyCsrf)($token))) {
-                return $this->httpFailure(403, 'The security token is invalid.');
+                return $this->httpFailure(403, 'Access denied.');
+            }
+
+            $decision = ($this->checkAccess)();
+            if (!$decision->allowed) {
+                return $this->httpFailure($decision->status, 'Access denied.');
             }
 
             $inputText = $this->readInputText($input);

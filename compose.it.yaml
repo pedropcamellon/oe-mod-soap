@@ -1,0 +1,27 @@
+services:
+  ollama:
+    profiles:
+      - unused-in-integration-tests
+
+  openemr:
+    depends_on: !reset []
+    environment:
+      OE_MOD_SOAP_AI_PROVIDER: mock
+      OE_SOAP_IT_COMPOSE_PROJECT: oe-mod-soap-it
+    ports: !override
+      - "8311:80"
+      - "9311:443"
+
+volumes:
+  mysql_data:
+    name: oe-mod-soap-it_8.6.0_mysql
+  composer_cache:
+    name: oe-mod-soap-it_8.6.0_composer_cache
+  module_runtime:
+    name: oe-mod-soap-it_8.6.0_module_runtime
+  openemr_sites:
+    name: oe-mod-soap-it_8.6.0_sites
+  openemr_logs:
+    name: oe-mod-soap-it_8.6.0_logs
+  ollama_models:
+    name: oe-mod-soap-it_8.6.0_ollama

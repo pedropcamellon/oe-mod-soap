@@ -7,6 +7,7 @@ namespace OpenEMR\Modules\Soap\Controller;
 use OpenEMR\Modules\Soap\AI\ErrorCode;
 use OpenEMR\Modules\Soap\AI\ErrorReporter;
 use OpenEMR\Modules\Soap\AI\SettingsLoader;
+use OpenEMR\Modules\Soap\Support\Strings;
 use Throwable;
 
 final class AISettingsController
@@ -33,8 +34,8 @@ final class AISettingsController
         }
 
         $rendered = call_user_func([$this->twig, 'render'], 'ai-settings.html.twig', [
-            'provider' => is_string($settings['provider'] ?? null) ? $settings['provider'] : '',
-            'model' => is_string($settings['model'] ?? null) ? $settings['model'] : '',
+            'provider' => Strings::stringOrEmpty($settings, 'provider'),
+            'model' => Strings::stringOrEmpty($settings, 'model'),
             'csrfToken' => $csrfToken,
             'configUrl' => $configUrl,
             'testConnectionUrl' => $testConnectionUrl,

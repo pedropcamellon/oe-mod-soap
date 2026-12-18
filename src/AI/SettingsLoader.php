@@ -10,7 +10,7 @@ use OpenEMR\Core\OEGlobalsBag;
 final class SettingsLoader
 {
     /** @return array<string, mixed> */
-    public static function fromOpenEmr(): array
+    public static function fromOpenEmr(?callable $environmentSource = null): array
     {
         $globals = OEGlobalsBag::getInstance();
         $definitions = AIGlobalConfig::definitions();
@@ -32,12 +32,27 @@ final class SettingsLoader
         };
 
         return [
-            'provider' => $value('oe_mod_soap_ai_provider'),
+            'provider' => self::providerWithEnvironmentOverride(
+                $value('oe_mod_soap_ai_provider'),
+                $environmentSource,
+            ),
             'base_url' => $value('oe_mod_soap_ai_base_url'),
             'model' => $value('oe_mod_soap_ai_model'),
             'api_key' => $apiKey,
             'timeout' => $value('oe_mod_soap_ai_timeout'),
             'allow_remote' => $allowRemote,
         ];
+    }
+
+    public static function providerWithEnvironmentOverride(
+        mixed $storedProvider,
+        ?callable $environmentSource = null
+    ): mixed {
+        $environmentSource ??= static fn(string $name): string|false => getenv($name);
+        $environmentProvider = $environmentSource('OE_MOD_SOAP_AI_PROVIDER');
+
+        return is_string($environmentProvider) && $environmentProvider !== ''
+            ? $environmentProvider
+            : $storedProvider;
     }
 }
