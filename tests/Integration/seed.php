@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-if (getenv('OE_SOAP_IT_COMPOSE_PROJECT') !== 'oe-mod-soap-it') {
-    throw new RuntimeException('Fixtures may only be seeded through the isolated integration-test project.');
+if (!in_array(getenv('OE_SOAP_IT_COMPOSE_PROJECT'), ['oe-mod-soap-it', 'oe-mod-soap-e2e'], true)) {
+    throw new RuntimeException('Fixtures may only be seeded through an isolated test project.');
 }
 
 $openEmrRoot = '/var/www/localhost/htdocs/openemr';
@@ -35,9 +35,9 @@ const SOAP_IT_GROUP_C_TITLE = 'SOAP integration test user C';
 const SOAP_IT_GROUP_C_VALUE = 'soap_it_user_c';
 
 $mode = $argv[1] ?? 'seed';
-if (!in_array($mode, ['seed', 'allow-high', 'deny-high', 'soap-count', 'soap-rows', 'cleanup-soap', 'log-state', 'log-check'], true)) {
+if (!in_array($mode, ['seed', 'seed-soap-note', 'allow-high', 'deny-high', 'soap-count', 'soap-rows', 'soap-row-ids', 'cleanup-soap', 'log-state', 'log-check'], true)) {
     throw new InvalidArgumentException(
-        'Use seed, allow-high, deny-high, soap-count, soap-rows, cleanup-soap, log-state, or log-check.'
+        'Use seed, seed-soap-note, allow-high, deny-high, soap-count, soap-rows, soap-row-ids, cleanup-soap, log-state, or log-check.'
     );
 }
 if ($mode === 'soap-count') {
@@ -87,9 +87,34 @@ if ($mode === 'soap-rows') {
     echo json_encode($soapRows, JSON_THROW_ON_ERROR) . "\n";
     exit;
 }
+if ($mode === 'soap-row-ids') {
+    $patient = commandIntArgument(2, SOAP_IT_PATIENT);
+    $encounter = commandIntArgument(3, SOAP_IT_NORMAL_ENCOUNTER);
+    $rows = sqlStatement(
+        <<<'SQL'
+        SELECT fs.id
+        FROM form_soap AS fs
+        INNER JOIN forms AS f ON f.form_id = fs.id AND f.formdir = 'soap'
+        WHERE fs.pid = ? AND f.pid = ? AND f.encounter = ?
+        ORDER BY fs.id
+        SQL,
+        [$patient, $patient, $encounter],
+    );
+    $ids = [];
+    while ($row = sqlFetchArray($rows)) {
+        $ids[] = (int) $row['id'];
+    }
+    echo json_encode($ids, JSON_THROW_ON_ERROR) . "\n";
+    exit;
+}
 if ($mode === 'cleanup-soap') {
     cleanupSoapRows();
     echo "Synthetic SOAP form rows removed.\n";
+    exit;
+}
+if ($mode === 'seed-soap-note') {
+    seedSoapNote();
+    echo "Synthetic existing SOAP note seeded.\n";
     exit;
 }
 if ($mode === 'log-state') {
@@ -231,7 +256,7 @@ function seedPatientAndEncounters(): void
     QueryUtils::sqlStatementThrowException(
         <<<'SQL'
         INSERT INTO patient_data (pid, fname, lname)
-        VALUES (?, 'Synthetic SOAP', 'Integration Patient')
+        VALUES (?, 'Alex', 'Testwell')
         ON DUPLICATE KEY UPDATE fname = VALUES(fname), lname = VALUES(lname), active = 1
         SQL,
         [SOAP_IT_PATIENT],
@@ -246,7 +271,7 @@ function seedSecondPatientAndEncounter(): void
     QueryUtils::sqlStatementThrowException(
         <<<'SQL'
         INSERT INTO patient_data (pid, fname, lname)
-        VALUES (?, 'Synthetic SOAP', 'Integration Patient Two')
+        VALUES (?, 'Jordan', 'Mockley')
         ON DUPLICATE KEY UPDATE fname = VALUES(fname), lname = VALUES(lname), active = 1
         SQL,
         [SOAP_IT_SECOND_PATIENT],
@@ -262,22 +287,170 @@ function seedEncounter(int $encounter, string $sensitivity): void
 
 function seedEncounterForPatient(int $patient, int $encounter, string $sensitivity): void
 {
+    $providerId = syntheticProviderId();
+    $categoryId = syntheticVisitCategoryId();
     $existing = sqlQuery(
-        'SELECT id FROM form_encounter WHERE pid = ? AND encounter = ? LIMIT 1',
+        'SELECT id, date FROM form_encounter WHERE pid = ? AND encounter = ? LIMIT 1',
         [$patient, $encounter],
     );
     if (isset($existing['id']) && is_numeric($existing['id'])) {
         QueryUtils::sqlStatementThrowException(
-            'UPDATE form_encounter SET sensitivity = ?, date = NOW() WHERE id = ?',
-            [$sensitivity, $existing['id']],
+            'UPDATE form_encounter SET sensitivity = ?, date = NOW(), provider_id = ?, pc_catid = ? WHERE id = ?',
+            [$sensitivity, $providerId, $categoryId, $existing['id']],
         );
+        $encounterRowId = (int) $existing['id'];
+        $encounterDate = date('Y-m-d H:i:s');
+        ensureSyntheticVisitRegistration($patient, $encounter, $encounterRowId, $encounterDate, $providerId);
         return;
     }
 
     QueryUtils::sqlStatementThrowException(
-        'INSERT INTO form_encounter (date, pid, encounter, sensitivity) VALUES (NOW(), ?, ?, ?)',
-        [$patient, $encounter, $sensitivity],
+        'INSERT INTO form_encounter (date, pid, encounter, sensitivity, provider_id, pc_catid) '
+        . 'VALUES (NOW(), ?, ?, ?, ?, ?)',
+        [$patient, $encounter, $sensitivity, $providerId, $categoryId],
     );
+    $created = sqlQuery(
+        'SELECT id, date FROM form_encounter WHERE pid = ? AND encounter = ? LIMIT 1',
+        [$patient, $encounter],
+    );
+    if (!is_numeric($created['id'] ?? null)) {
+        throw new RuntimeException('Unable to register the synthetic encounter.');
+    }
+    ensureSyntheticVisitRegistration(
+        $patient,
+        $encounter,
+        (int) $created['id'],
+        is_string($created['date'] ?? null) ? $created['date'] : date('Y-m-d H:i:s'),
+        $providerId,
+    );
+}
+
+function syntheticProviderId(): int
+{
+    $provider = sqlQuery('SELECT id FROM users WHERE username = ?', [SOAP_IT_USER_A]);
+    $providerId = $provider['id'] ?? null;
+    if (!is_numeric($providerId) || (int) $providerId < 1) {
+        throw new RuntimeException('The synthetic clinician is not registered as an OpenEMR provider.');
+    }
+
+    return (int) $providerId;
+}
+
+function syntheticVisitCategoryId(): int
+{
+    $category = sqlQuery(
+        'SELECT pc_catid FROM openemr_postcalendar_categories WHERE pc_constant_id = ? LIMIT 1',
+        ['office_visit'],
+    );
+    $categoryId = $category['pc_catid'] ?? null;
+    if (!is_numeric($categoryId) || (int) $categoryId < 1) {
+        throw new RuntimeException('OpenEMR does not have its office-visit calendar category.');
+    }
+
+    return (int) $categoryId;
+}
+
+function ensureSyntheticVisitRegistration(
+    int $patient,
+    int $encounter,
+    int $encounterRowId,
+    string $encounterDate,
+    int $providerId,
+): void {
+    $registration = sqlQuery(
+        "SELECT id FROM forms WHERE pid = ? AND encounter = ? AND formdir = 'newpatient' ORDER BY id LIMIT 1",
+        [$patient, $encounter],
+    );
+    if (is_numeric($registration['id'] ?? null)) {
+        QueryUtils::sqlStatementThrowException(
+            "UPDATE forms SET date = ?, form_name = 'New Patient Encounter', form_id = ?, user = ?, "
+            . "groupname = 'Default', authorized = ?, deleted = 0, therapy_group_id = NULL "
+            . "WHERE id = ? AND pid = ? AND encounter = ? AND formdir = 'newpatient'",
+            [$encounterDate, $encounterRowId, SOAP_IT_USER_A, $providerId, $registration['id'], $patient, $encounter],
+        );
+        return;
+    }
+
+    (new OpenEMR\Services\FormService())->addForm(
+        $encounter,
+        'New Patient Encounter',
+        $encounterRowId,
+        'newpatient',
+        $patient,
+        $providerId,
+        $encounterDate,
+        SOAP_IT_USER_A,
+        'Default',
+        null,
+    );
+}
+
+function seedSoapNote(): void
+{
+    $encounterRow = sqlQuery(
+        'SELECT id, date FROM form_encounter WHERE pid = ? AND encounter = ? LIMIT 1',
+        [SOAP_IT_PATIENT, SOAP_IT_NORMAL_ENCOUNTER],
+    );
+    if (!is_numeric($encounterRow['id'] ?? null)) {
+        throw new RuntimeException('Run the seed command before seeding the synthetic SOAP note.');
+    }
+
+    $providerId = syntheticProviderId();
+    ensureSyntheticVisitRegistration(
+        SOAP_IT_PATIENT,
+        SOAP_IT_NORMAL_ENCOUNTER,
+        (int) $encounterRow['id'],
+        is_string($encounterRow['date'] ?? null) ? $encounterRow['date'] : date('Y-m-d H:i:s'),
+        $providerId,
+    );
+
+    $existing = sqlQuery(
+        <<<'SQL'
+        SELECT fs.id
+        FROM form_soap AS fs
+        INNER JOIN forms AS f ON f.form_id = fs.id AND f.formdir = 'soap'
+        WHERE fs.pid = ? AND f.pid = ? AND f.encounter = ?
+        ORDER BY fs.id
+        LIMIT 1
+        SQL,
+        [SOAP_IT_PATIENT, SOAP_IT_PATIENT, SOAP_IT_NORMAL_ENCOUNTER],
+    );
+    if (is_numeric($existing['id'] ?? null)) {
+        return;
+    }
+
+    require_once '/var/www/localhost/htdocs/openemr/interface/forms/soap/FormSOAP.class.php';
+    $form = new FormSOAP();
+    $form->set_pid(SOAP_IT_PATIENT);
+    $form->set_user(SOAP_IT_USER_A);
+    $form->set_date(is_string($encounterRow['date'] ?? null) ? $encounterRow['date'] : date('Y-m-d H:i:s'));
+    $form->set_activity(1);
+    $form->set_subjective('');
+    $form->set_objective('');
+    $form->set_assessment('');
+    $form->set_plan('');
+    $form->setThrowExceptionOnError(true);
+    $form->persist();
+    $formId = $form->get_id();
+    if (!is_numeric($formId) || (int) $formId < 1) {
+        throw new RuntimeException('OpenEMR could not persist the synthetic SOAP form.');
+    }
+
+    $registeredFormId = (new OpenEMR\Services\FormService())->addForm(
+        SOAP_IT_NORMAL_ENCOUNTER,
+        'SOAP',
+        (int) $formId,
+        'soap',
+        SOAP_IT_PATIENT,
+        $providerId,
+        is_string($encounterRow['date'] ?? null) ? $encounterRow['date'] : date('Y-m-d H:i:s'),
+        SOAP_IT_USER_A,
+        'Default',
+        null,
+    );
+    if (!is_numeric($registeredFormId) || (int) $registeredFormId < 1) {
+        throw new RuntimeException('OpenEMR could not register the synthetic SOAP form.');
+    }
 }
 
 function commandIntArgument(int $position, int $default): int

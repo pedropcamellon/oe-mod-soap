@@ -130,7 +130,15 @@ DROP TABLE IF EXISTS mod_soap_settings;
 
 Never drop or change OpenEMR core tables as part of module cleanup.
 
-## Tests and checks
+## Tests
+
+Quick reference:
+
+- PHPUnit: `vendor/bin/phpunit`
+- PHPStan: `vendor/bin/phpstan analyse --no-progress --memory-limit=512M`
+- Integration suite: `./tests/Integration/run.sh`
+- End-to-end headless: `./tests/e2e/run.sh`
+- End-to-end headed: `./tests/e2e/run.sh --headed` (`PW_SLOW_MO=250` is optional)
 
 Install test tools with the Compose Composer container:
 
@@ -176,13 +184,9 @@ The wrapper requires Docker Compose v2.24.4 or later. It starts a separate `oe-m
 
 Guzzle is a dev dependency for tests. At runtime the module uses OpenEMR's own autoloader and Guzzle, and does not load its own `vendor/`.
 
-### JavaScript tests
+### End-to-end test
 
-Run the browser-side tests with Node.js 22 and jsdom:
-
-```sh
-docker run --rm -v "$PWD":/app -w /app node:22-alpine sh -c 'npm ci && npm run test:js'
-```
+The single Playwright test edits an existing SOAP note opened from Visit History, using the real local Ollama `qwen2.5:0.5b` model. It runs on its own OpenEMR 8.6.0 stack on ports 8312/9312, separate from the development and integration stacks. Install Chromium once with `npx playwright install chromium`.
 
 ## License
 
