@@ -190,7 +190,7 @@ Guzzle is a dev dependency for tests. At runtime the module uses OpenEMR's own a
 
 ### End-to-end test
 
-The single Playwright test edits an existing SOAP note opened from Visit History, using the real local Ollama `qwen2.5:0.5b` model. It runs on its own OpenEMR 8.6.0 stack on ports 8312/9312, separate from the development and integration stacks. Install Chromium once with `npx playwright install chromium`.
+The Playwright tests verify that SOAP Note Tools is active in OpenEMR's Module Manager and edit an existing SOAP note opened from Visit History, using the real local Ollama `qwen2.5:0.5b` model. They run on their own OpenEMR 8.6.0 stack on ports 8312/9312, separate from the development and integration stacks. Install Chromium once with `npx playwright install chromium`.
 
 ## License
 
