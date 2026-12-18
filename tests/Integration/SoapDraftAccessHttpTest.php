@@ -342,6 +342,12 @@ final class SoapDraftAccessHttpTest extends TestCase
         $command = [
             'docker',
             'compose',
+            '--project-name',
+            'oe-mod-soap-it',
+            '--file',
+            'compose.yaml',
+            '--file',
+            'compose.it.yaml',
             'exec',
             '-T',
             '--user',

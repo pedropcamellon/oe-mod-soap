@@ -102,6 +102,8 @@ Admins can check the settings from **Admin > SOAP AI settings** with the **Test 
 
 Set the provider to `mock` to work without a network. It returns the input, whitespace-normalized, as the Subjective section.
 
+An operator may set the non-empty process environment variable `OE_MOD_SOAP_AI_PROVIDER` to override the stored provider. This is server-controlled configuration, not a request parameter; it is intended mainly for tests and CI.
+
 ### Endpoint guard
 
 - Endpoints must resolve to loopback, private (RFC 1918), IPv6 unique-local, or link-local addresses unless an admin allows remote endpoints.
@@ -189,14 +191,13 @@ The lifecycle test uses only synthetic module state. It calls OpenEMR's module i
 
 ### Integration tests
 
-The HTTP integration suite uses synthetic OpenEMR users, a patient, and normal/high-sensitivity encounters. Seed the fixtures in the running Compose stack, then run PHPUnit from the module checkout:
+Run the integration suite with:
 
 ```sh
-./tests/Integration/seed.sh
-OE_SOAP_IT_BASE_URL=http://localhost:8310 vendor/bin/phpunit --testsuite integration
+./tests/Integration/run.sh
 ```
 
-The suite skips if `OE_SOAP_IT_BASE_URL` is unset or OpenEMR cannot be reached. The seed script uses OpenEMR's user, password-hash, UUID, and GACL APIs; it also selects the module's offline `mock` provider. For the high-sensitivity case, the test briefly grants user A access to open that encounter through OpenEMR's normal encounter page, then revokes the grant before posting to the draft endpoint. The fixture data and test accounts are local synthetic data only.
+The wrapper requires Docker Compose v2.24.4 or later. It starts a separate `oe-mod-soap-it` Compose project on port 8311, with its own database and volumes, installs and enables the module, seeds synthetic fixtures, then runs the HTTP tests with the offline `mock` provider. It does not use or alter the development stack. The stack stays up for quick reruns; pass `--down` to remove its containers and network after the run. The wrapper treats skipped tests as failures. For the high-sensitivity case, the test briefly grants user A access to open that encounter through OpenEMR's normal encounter page, then revokes the grant before posting to the draft endpoint.
 
 Guzzle is a dev dependency for tests. At runtime the module uses OpenEMR's own autoloader and Guzzle, and does not load its own `vendor/`.
 

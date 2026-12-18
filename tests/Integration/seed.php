@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+if (getenv('OE_SOAP_IT_COMPOSE_PROJECT') !== 'oe-mod-soap-it') {
+    throw new RuntimeException('Fixtures may only be seeded through the isolated integration-test project.');
+}
+
 $openEmrRoot = '/var/www/localhost/htdocs/openemr';
 $_SERVER['HTTP_HOST'] = 'localhost';
 $ignoreAuth = true;
@@ -70,7 +74,6 @@ try {
     AclExtended::addUserAros(SOAP_IT_USER_A, SOAP_IT_GROUP_A_TITLE);
     AclExtended::addUserAros(SOAP_IT_USER_B, SOAP_IT_GROUP_B_TITLE);
     AclExtended::addUserAros(SOAP_IT_USER_C, SOAP_IT_GROUP_C_TITLE);
-    setMockProvider();
     updateHighSensitivity($mode === 'allow-high');
 } finally {
     ob_end_clean();
@@ -183,17 +186,6 @@ function seedEncounter(int $encounter, string $sensitivity): void
     QueryUtils::sqlStatementThrowException(
         'INSERT INTO form_encounter (date, pid, encounter, sensitivity) VALUES (NOW(), ?, ?, ?)',
         [SOAP_IT_PATIENT, $encounter, $sensitivity],
-    );
-}
-
-function setMockProvider(): void
-{
-    QueryUtils::sqlStatementThrowException(
-        <<<'SQL'
-        INSERT INTO globals (gl_name, gl_index, gl_value)
-        VALUES ('oe_mod_soap_ai_provider', 0, 'mock')
-        ON DUPLICATE KEY UPDATE gl_value = 'mock'
-        SQL,
     );
 }
 
