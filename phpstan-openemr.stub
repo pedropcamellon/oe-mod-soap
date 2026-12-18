@@ -86,6 +86,17 @@ namespace OpenEMR\Services\Globals {
 }
 
 namespace OpenEMR\Common\Acl {
+    class AclMain
+    {
+        public static function aclCheckCore(string $section, string $value): bool
+        {
+        }
+
+        public static function aclCheckForm(string $formdir): bool
+        {
+        }
+    }
+
     class AclExtended
     {
         public static function addObjectSectionAcl(string $name, string $title): void
@@ -96,6 +107,37 @@ namespace OpenEMR\Common\Acl {
         {
         }
     }
+}
+
+namespace OpenEMR\Common\Forms {
+    class EncounterSensitivityGuard
+    {
+        public function __construct()
+        {
+        }
+
+        public function mayOpen(int $pid, int $encounter): bool
+        {
+        }
+
+    }
+}
+
+namespace OpenEMR\Common\Session {
+    class PatientSessionUtil
+    {
+        public static function getPid(): int
+        {
+        }
+    }
+
+    class EncounterSessionUtil
+    {
+        public static function getEncounter(): int
+        {
+        }
+    }
+
 }
 
 namespace Symfony\Component\EventDispatcher {

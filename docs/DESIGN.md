@@ -17,11 +17,9 @@
 
 ## Access and patient context
 
-- Target OpenEMR 8.6.0 and use core `EncounterFormAccess` and `EncounterSensitivityGuard` (both in tag `v8_6_0`), not module-owned ACL or sensitivity SQL.
-- Every note-touching request carries the page's `pid`, `encounter`, and `form_id`. The server checks them against the session and the SOAP form's patient and encounter, rejecting any mismatch.
-- Until [openemr/openemr#16013](https://github.com/openemr/openemr/issues/16013) is fixed, fail closed on every mismatch: never switch the session patient or encounter, and return no note content.
-- Deny therapy-group encounters in v1; support is tracked separately.
-- Check the module ACL object `soap_tools / soap_note_refine` on every action. Installation grants no roles; an administrator grants access.
+- Target OpenEMR 8.6.0. Trust the session patient and encounter as the native SOAP form does; check sign-in, CSRF on draft POSTs, module ACL `soap_tools / soap_note_refine`, SOAP form ACL `aclCheckForm('soap')`, then require both session IDs and call core `EncounterSensitivityGuard::mayOpen(pid, encounter)`. Core also denies an encounter that does not belong to the patient.
+- Add no request-bound patient/encounter/form IDs, panel stamp, JavaScript patient cross-check, runtime API-existence checks, or module therapy-group rules. Do not work around the core page/window context gap described in [openemr/openemr#16013](https://github.com/openemr/openemr/issues/16013); track it upstream.
+- Form ownership checks belong to issue #5, where stored notes are read. The module ACL is checked on every action; installation grants no roles and administrators grant access.
 
 ## Later design questions
 

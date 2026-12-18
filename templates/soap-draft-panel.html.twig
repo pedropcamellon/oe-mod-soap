@@ -8,6 +8,11 @@
          data-reference-label="{{ 'Reference'|xla }}"
          data-failure-message="{{ 'The AI draft could not be generated. Refresh the page and try again.'|xla }}">
     <div class="card-body">
+        {% if contextMessage %}
+        <div class="alert alert-info mb-0" data-soap-ai="context-message" role="status">
+            {{ contextMessage|xlt }}
+        </div>
+        {% else %}
         <div class="form-group">
             <label for="soap-ai-input" class="font-weight-bold d-block">{{ 'Clinician’s original text'|xlt }}</label>
             <textarea id="soap-ai-input"
@@ -38,5 +43,6 @@
         <small class="text-muted d-block mt-2" data-soap-ai="review-note">
             {{ 'Review before saving. Nothing is saved automatically.'|xlt }}
         </small>
+        {% endif %}
     </div>
 </section>

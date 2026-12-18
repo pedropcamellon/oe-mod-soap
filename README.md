@@ -22,13 +22,44 @@ Failures show a fixed message and a reference id that matches a server log entry
 
 OpenEMR core files are not changed. The module adds its script to the SOAP form through OpenEMR's `ScriptFilterEvent`, and the panel markup is a Twig template (`templates/soap-draft-panel.html.twig`).
 
+## How access works
+
+```mermaid
+sequenceDiagram
+  participant P as SOAP page (draft panel)
+  participant D as module public/draft.php
+  participant G as SoapAccessGuard
+  participant L as LLM provider
+  P->>D: POST input_text, csrf_token_form
+  D->>D: signed in?
+  D->>D: CSRF valid?
+  D->>G: check()
+  G->>G: module ACL soap_tools/soap_note_refine, SOAP form ACL
+  G->>G: session pid and encounter present
+  G->>G: EncounterSensitivityGuard::mayOpen(pid, encounter)
+  G-->>D: allow or deny
+  alt access allowed
+    D->>L: refine the text
+    L-->>D: draft
+    D-->>P: draft (clinician reviews and saves through the native SOAP form)
+  else access denied
+    D-->>P: Access denied.
+  end
+```
+
+- The endpoint accepts only `input_text` and `csrf_token_form`. It checks the signed-in session, then CSRF, then access; access denials return the generic message "Access denied."
+- The guard checks the `soap_tools/soap_note_refine` module ACL, SOAP form ACL, presence of the session patient and encounter, and `EncounterSensitivityGuard::mayOpen(pid, encounter)`, which also refuses an encounter the patient does not have.
+- Like OpenEMR's native forms, the module uses the session's current patient and visit; multi-window patient swaps (openemr/openemr#16013) are a core issue the module doesn't work around.
+- An administrator must grant `soap_tools/soap_note_refine`; installation grants no permission.
+- Therapy-group encounters are not supported yet.
+
 > [!WARNING]
 > The default `qwen2.5:0.5b` model is chosen to make development fast, not for quality. It can change, drop, or invent facts, and can put facts in the wrong section. Always review the draft. Model selection and evaluation are tracked in issue #6.
 
 ## Supported versions
 
-- OpenEMR 8.x, minimum 8.0.0. Docker development uses `openemr/openemr:8.6.0`.
-- PHP `>=8.2 <9.0`, matching OpenEMR 8.0.0. OpenEMR 8.6.0 requires PHP `>=8.4.0`; its image runs PHP 8.5.
+- OpenEMR 8.x, minimum 8.6.0. Docker development uses `openemr/openemr:8.6.0`.
+- PHP `>=8.4 <9.0`, matching OpenEMR 8.6.0; its image runs PHP 8.5.
 
 The module is installed at `interface/modules/custom_modules/oe-mod-soap`.
 
@@ -155,6 +186,17 @@ Lifecycle smoke test against the running stack:
 ```
 
 The lifecycle test uses only synthetic module state. It calls OpenEMR's module install, enable, disable, and unregister methods from the CLI, so it needs no browser session. It checks module, settings, and ACL state, that AI settings are removed, and that OpenEMR still serves its login page. It unregisters the module, so register and install it again afterwards.
+
+### Integration tests
+
+The HTTP integration suite uses synthetic OpenEMR users, a patient, and normal/high-sensitivity encounters. Seed the fixtures in the running Compose stack, then run PHPUnit from the module checkout:
+
+```sh
+./tests/Integration/seed.sh
+OE_SOAP_IT_BASE_URL=http://localhost:8310 vendor/bin/phpunit --testsuite integration
+```
+
+The suite skips if `OE_SOAP_IT_BASE_URL` is unset or OpenEMR cannot be reached. The seed script uses OpenEMR's user, password-hash, UUID, and GACL APIs; it also selects the module's offline `mock` provider. For the high-sensitivity case, the test briefly grants user A access to open that encounter through OpenEMR's normal encounter page, then revokes the grant before posting to the draft endpoint. The fixture data and test accounts are local synthetic data only.
 
 Guzzle is a dev dependency for tests. At runtime the module uses OpenEMR's own autoloader and Guzzle, and does not load its own `vendor/`.
 
