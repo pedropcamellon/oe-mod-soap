@@ -140,6 +140,10 @@ Quick reference:
 - End-to-end headless: `./tests/e2e/run.sh`
 - End-to-end headed: `./tests/e2e/run.sh --headed` (`PW_SLOW_MO=250` is optional)
 
+### CI
+
+The Playwright E2E job waits for maintainer approval in the `e2e` environment. To approve it, open the PR's **Checks** tab, select **Review deployments**, then **Approve**. After pushing changes, use **Re-run jobs** in the PR checks to run it again.
+
 Install test tools with the Compose Composer container:
 
 ```sh

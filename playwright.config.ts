@@ -10,7 +10,9 @@ export default defineConfig({
   expect: {
     timeout: 30_000,
   },
-  reporter: "list",
+  reporter: process.env.CI
+    ? [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]]
+    : "list",
   use: {
     browserName: "chromium",
     baseURL: process.env.OPENEMR_BASE_URL ?? "http://localhost:8312",

@@ -30,11 +30,15 @@ compose() {
 }
 
 cleanup() {
+    exit_status=$?
     compose exec -T --user apache openemr \
         php /module-source/tests/Integration/seed.php cleanup-soap >/dev/null 2>&1 || true
     if [ "$down_after" -eq 1 ]; then
-        compose down || true
+        if [ -z "${CI:-}" ] || [ "$exit_status" -eq 0 ]; then
+            compose down || true
+        fi
     fi
+    exit "$exit_status"
 }
 trap cleanup EXIT
 
