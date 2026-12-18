@@ -4,7 +4,7 @@ SOAP Note Tools is an OpenEMR custom module that turns a clinician's quick short
 
 This is a proof of concept. Use only synthetic data.
 
-![SOAP note refinement example showing the input and output of the SOAP note refinement process](image.png)
+![SOAP note refinement example showing the input and output of the SOAP note refinement process](20261218_soap_note_refinement_example.png)
 
 ## What it does
 
