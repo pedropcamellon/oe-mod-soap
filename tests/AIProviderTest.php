@@ -276,18 +276,27 @@ final class AIProviderTest extends TestCase
         self::assertArrayNotHasKey('exception', $logs[0][1]);
     }
 
-    public function testMockProviderIsDeterministicAndFactorySelectionIsOffline(): void
+    public function testMockProviderKeepsInputSubjectiveAndFillsAllSectionsDeterministically(): void
     {
         $provider = ProviderFactory::create(['provider' => 'mock']);
         self::assertInstanceOf(MockProvider::class, $provider);
         self::assertTrue($provider->testConnection()->isSuccessful());
         $result = $provider->refine("  Synthetic   note.\nNo fever.  ");
+
         self::assertEquals(
-            new SoapSections("Synthetic note.\nNo fever.", '', '', ''),
+            new SoapSections(
+                "Synthetic note.\nNo fever.",
+                'Mock objective.',
+                'Mock assessment.',
+                'Mock plan.'
+            ),
             $result->sections
         );
         self::assertSame(
-            "Subjective: Synthetic note.\nNo fever.\n\nObjective:\n\nAssessment:\n\nPlan:",
+            "Subjective: Synthetic note.\nNo fever.\n\n"
+                . "Objective: Mock objective.\n\n"
+                . "Assessment: Mock assessment.\n\n"
+                . "Plan: Mock plan.",
             $result->text
         );
 

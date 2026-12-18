@@ -12,10 +12,13 @@ final class SoapDraftAccessHttpTest extends TestCase
     private const USER_C = 'soap_it_user_c';
     private const PASSWORD = 'SoapItTest-2026!';
     private const PATIENT = 991781001;
+    private const SECOND_PATIENT = 991781002;
     private const NORMAL_ENCOUNTER = 991781101;
     private const HIGH_ENCOUNTER = 991781102;
+    private const SECOND_ENCOUNTER = 991781201;
 
     private string $baseUrl = '';
+    private bool $stackAvailable = false;
 
     /** @var array<string, CurlHandle> */
     private array $sessions = [];
@@ -50,11 +53,16 @@ final class SoapDraftAccessHttpTest extends TestCase
         if (!is_string($response) || $status === 0) {
             $this->markTestSkipped('The configured OpenEMR stack is not reachable.');
         }
+        $this->stackAvailable = true;
+        $this->runSeedCommand('cleanup-soap');
     }
 
     protected function tearDown(): void
     {
         $this->sessions = [];
+        if ($this->stackAvailable) {
+            $this->runSeedCommand('cleanup-soap');
+        }
     }
 
     #[Test]
@@ -81,6 +89,144 @@ final class SoapDraftAccessHttpTest extends TestCase
         self::assertIsArray($result);
         self::assertTrue($result['ok'] ?? false);
         self::assertStringContainsString($marker, (string) ($result['draft'] ?? ''));
+    }
+
+    #[Test]
+    public function theNativeSoapFormLoadsTheModuleScripts(): void
+    {
+        [$session, $csrfToken] = $this->signIn(self::USER_A);
+        $this->openEncounter($session, $csrfToken, self::NORMAL_ENCOUNTER);
+
+        $form = $this->request(
+            $session,
+            'GET',
+            '/interface/patient_file/encounter/load_form.php?formname=soap',
+        );
+
+        self::assertSame(200, $form['status']);
+        self::assertStringNotContainsString('login_screen.php?error=1', $form['body']);
+        self::assertStringContainsString('name="subjective"', $form['body']);
+        foreach (['soap-draft-format.js', 'soap-draft-api.js', 'soap-draft-dom.js', 'soap-draft.js'] as $script) {
+            self::assertStringContainsString(
+                '/interface/modules/custom_modules/oe-mod-soap/public/assets/js/' . $script,
+                $form['body'],
+            );
+        }
+    }
+
+    #[Test]
+    public function aRefinedDraftCanBeSavedThroughTheNativeSoapFormWithoutAffectingAnotherPatient(): void
+    {
+        [$session, $csrfToken] = $this->signIn(self::USER_A);
+        $this->openEncounter($session, $csrfToken, self::NORMAL_ENCOUNTER);
+        $patientTwoBefore = $this->soapCounts(self::SECOND_PATIENT, self::SECOND_ENCOUNTER);
+
+        $form = $this->loadNativeSoapForm($session);
+        self::assertSame((string) self::PATIENT, $form['pid']);
+        $sections = $this->generateDraft($session, 'native-save');
+        $this->saveNativeSoapForm($session, $form, $sections);
+
+        self::assertSame(['form_soap' => 1, 'forms_soap' => 1], $this->soapCounts());
+        self::assertSame($patientTwoBefore, $this->soapCounts(self::SECOND_PATIENT, self::SECOND_ENCOUNTER));
+        self::assertSame([$sections], $this->soapRows());
+    }
+
+    #[Test]
+    public function switchingEncounterContextSavesTheDraftForOnlyTheCurrentPatient(): void
+    {
+        [$session, $csrfToken] = $this->signIn(self::USER_A);
+        $this->openEncounter($session, $csrfToken, self::NORMAL_ENCOUNTER);
+        $patientOneBefore = $this->soapCounts();
+        $patientTwoBefore = $this->soapCounts(self::SECOND_PATIENT, self::SECOND_ENCOUNTER);
+
+        $this->openEncounter($session, $csrfToken, self::SECOND_ENCOUNTER, self::SECOND_PATIENT);
+        $form = $this->loadNativeSoapForm($session);
+        self::assertSame((string) self::SECOND_PATIENT, $form['pid']);
+        $sections = $this->generateDraft($session, 'switch-context');
+        $this->saveNativeSoapForm($session, $form, $sections);
+
+        self::assertSame($patientOneBefore, $this->soapCounts());
+        self::assertSame(
+            ['form_soap' => $patientTwoBefore['form_soap'] + 1, 'forms_soap' => $patientTwoBefore['forms_soap'] + 1],
+            $this->soapCounts(self::SECOND_PATIENT, self::SECOND_ENCOUNTER),
+        );
+        self::assertSame([], $this->soapRows());
+        self::assertSame([$sections], $this->soapRows(self::SECOND_PATIENT, self::SECOND_ENCOUNTER));
+    }
+
+    #[Test]
+    public function aSuccessfulDraftDoesNotLeakInputIntoAuditOrContainerLogs(): void
+    {
+        [$session, $csrfToken] = $this->signIn(self::USER_A);
+        $this->openEncounter($session, $csrfToken, self::NORMAL_ENCOUNTER);
+        $logState = json_decode($this->runSeedCommand('log-state'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($logState);
+        self::assertIsInt($logState['max_log_id'] ?? null);
+
+        $marker = $this->marker('no-log-leak');
+        $panel = $this->request($session, 'GET', '/interface/modules/custom_modules/oe-mod-soap/public/draft-panel.php');
+        $panelToken = $this->csrfTokenFromPanel($panel['body']);
+        $response = $this->request($session, 'POST', $this->draftEndpoint(), [
+            'input_text' => $marker,
+            'csrf_token_form' => $panelToken,
+        ]);
+        self::assertSame(200, $response['status']);
+        $draft = json_decode($response['body'], true);
+        self::assertIsArray($draft);
+        self::assertTrue($draft['ok'] ?? false);
+        self::assertStringContainsString($marker, (string) ($draft['draft'] ?? ''));
+        $logCheck = json_decode(
+            $this->runSeedCommand('log-check', [$marker, (string) $logState['max_log_id']]),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        self::assertIsArray($logCheck);
+        self::assertFalse($logCheck['marker_found'] ?? true, 'Audit storage contains the draft input marker.');
+        self::assertSame(0, $logCheck['encrypted_log_comments_since_id'] ?? null);
+        self::assertGreaterThan(0, $logCheck['log_rows_since_id'] ?? 0);
+        self::assertGreaterThan($logState['max_log_id'], $logCheck['max_log_id'] ?? 0);
+        self::assertContains(
+            'log.comments (including base64-decoded comments) and log.user_notes',
+            $logCheck['checked_sources'] ?? [],
+        );
+        self::assertContains('log_comment_encrypt.encrypt', $logCheck['checked_sources'] ?? []);
+        self::assertContains(
+            'api_log request, request_url, request_body, and response',
+            $logCheck['checked_sources'] ?? [],
+        );
+
+        $containerLogs = $this->runComposeCommand(['logs', '--no-color', '--since', '2m', 'openemr']);
+        self::assertStringNotContainsString($marker, $containerLogs);
+        $fileLogs = $this->runComposeCommand(
+            ['exec', '-T', 'openemr', 'grep', '-R', '-F', '--', $marker, '/var/log'],
+            [0, 1],
+        );
+        self::assertStringNotContainsString($marker, $fileLogs);
+    }
+
+    #[Test]
+    public function generatingADraftDoesNotSaveTheSoapNote(): void
+    {
+        [$session, $csrfToken] = $this->signIn(self::USER_A);
+        $this->openEncounter($session, $csrfToken, self::NORMAL_ENCOUNTER);
+        $before = $this->soapCounts();
+
+        $panel = $this->request($session, 'GET', '/interface/modules/custom_modules/oe-mod-soap/public/draft-panel.php');
+        self::assertSame(1, preg_match('/data-csrf-token="([^"]+)"/', $panel['body'], $tokenMatch));
+        $panelToken = html_entity_decode($tokenMatch[1], ENT_QUOTES | ENT_HTML5);
+        $marker = $this->marker('does-not-save');
+        $response = $this->request($session, 'POST', $this->draftEndpoint(), [
+            'input_text' => $marker,
+            'csrf_token_form' => $panelToken,
+        ]);
+
+        self::assertSame(200, $response['status']);
+        $result = json_decode($response['body'], true);
+        self::assertIsArray($result);
+        self::assertTrue($result['ok'] ?? false);
+        self::assertStringContainsString($marker, (string) ($result['draft'] ?? ''));
+        self::assertSame($before, $this->soapCounts(self::PATIENT, self::NORMAL_ENCOUNTER));
     }
 
     #[Test]
@@ -218,10 +364,15 @@ final class SoapDraftAccessHttpTest extends TestCase
         return [$session, $matches[1]];
     }
 
-    private function openEncounter(CurlHandle $session, string $csrfToken, int $encounter): void
+    private function openEncounter(
+        CurlHandle $session,
+        string $csrfToken,
+        int $encounter,
+        int $patient = self::PATIENT,
+    ): void
     {
         $query = http_build_query([
-            'set_pid' => self::PATIENT,
+            'set_pid' => $patient,
             'set_encounter' => $encounter,
             'csrf_token_form' => $csrfToken,
         ]);
@@ -339,7 +490,74 @@ final class SoapDraftAccessHttpTest extends TestCase
 
     private function setHighSensitivityPermission(bool $allowed): void
     {
-        $command = [
+        $this->runSeedCommand($allowed ? 'allow-high' : 'deny-high');
+    }
+
+    /**
+     * @return array{form_soap:int, forms_soap:int}
+     */
+    private function soapCounts(int $patient = self::PATIENT, int $encounter = self::NORMAL_ENCOUNTER): array
+    {
+        $counts = json_decode(
+            $this->runSeedCommand('soap-count', [(string) $patient, (string) $encounter]),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        if (
+            !is_array($counts)
+            || !is_int($counts['form_soap'] ?? null)
+            || !is_int($counts['forms_soap'] ?? null)
+        ) {
+            self::fail('The synthetic SOAP row-count command returned invalid JSON.');
+        }
+
+        return [
+            'form_soap' => $counts['form_soap'],
+            'forms_soap' => $counts['forms_soap'],
+        ];
+    }
+
+    /**
+     * @return list<array{subjective:string, objective:string, assessment:string, plan:string}>
+     */
+    private function soapRows(int $patient = self::PATIENT, int $encounter = self::NORMAL_ENCOUNTER): array
+    {
+        $rows = json_decode(
+            $this->runSeedCommand('soap-rows', [(string) $patient, (string) $encounter]),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        self::assertIsArray($rows);
+        return $rows;
+    }
+
+    /**
+     * @param list<string> $arguments
+     */
+    private function runSeedCommand(string $command, array $arguments = []): string
+    {
+        return $this->runComposeCommand([
+            'exec',
+            '-T',
+            '--user',
+            'apache',
+            'openemr',
+            'php',
+            '/module-source/tests/Integration/seed.php',
+            $command,
+            ...$arguments,
+        ]);
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param list<int> $allowedExitCodes
+     */
+    private function runComposeCommand(array $arguments, array $allowedExitCodes = [0]): string
+    {
+        $process = proc_open([
             'docker',
             'compose',
             '--project-name',
@@ -348,16 +566,8 @@ final class SoapDraftAccessHttpTest extends TestCase
             'compose.yaml',
             '--file',
             'compose.it.yaml',
-            'exec',
-            '-T',
-            '--user',
-            'apache',
-            'openemr',
-            'php',
-            '/module-source/tests/Integration/seed.php',
-            $allowed ? 'allow-high' : 'deny-high',
-        ];
-        $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 2));
+            ...$arguments,
+        ], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 2));
         self::assertIsResource($process, 'Docker Compose must be available to manage the synthetic ACL fixture.');
         fclose($pipes[0]);
         $output = stream_get_contents($pipes[1]);
@@ -365,7 +575,106 @@ final class SoapDraftAccessHttpTest extends TestCase
         fclose($pipes[1]);
         fclose($pipes[2]);
         $status = proc_close($process);
-        self::assertSame(0, $status, 'Unable to update synthetic sensitivity ACL: ' . $output . $error);
+        self::assertContains(
+            $status,
+            $allowedExitCodes,
+            'Unable to run the synthetic fixture command: ' . $output . $error,
+        );
+
+        return (is_string($output) ? $output : '') . (is_string($error) ? $error : '');
+    }
+
+    /**
+     * @return array{csrf_token:string, id:string, activity:string, pid:string}
+     */
+    private function loadNativeSoapForm(CurlHandle $session): array
+    {
+        $response = $this->request(
+            $session,
+            'GET',
+            '/interface/patient_file/encounter/load_form.php?formname=soap',
+        );
+        self::assertSame(200, $response['status']);
+        self::assertStringContainsString('action="/interface/forms/soap/save.php"', $response['body']);
+
+        return [
+            'csrf_token' => $this->hiddenValue($response['body'], 'csrf_token_form'),
+            'id' => $this->hiddenValue($response['body'], 'id'),
+            'activity' => $this->hiddenValue($response['body'], 'activity'),
+            'pid' => $this->hiddenValue($response['body'], 'pid'),
+        ];
+    }
+
+    /**
+     * @param array{csrf_token:string, id:string, activity:string, pid:string} $form
+     * @param array{subjective:string, objective:string, assessment:string, plan:string} $sections
+     */
+    private function saveNativeSoapForm(CurlHandle $session, array $form, array $sections): void
+    {
+        $response = $this->request($session, 'POST', '/interface/forms/soap/save.php', [
+            'csrf_token_form' => $form['csrf_token'],
+            'subjective' => $sections['subjective'],
+            'objective' => $sections['objective'],
+            'assessment' => $sections['assessment'],
+            'plan' => $sections['plan'],
+            'Submit' => '',
+            'id' => $form['id'],
+            'activity' => $form['activity'],
+            'pid' => $form['pid'],
+            'process' => 'true',
+        ]);
+        self::assertSame(200, $response['status'], 'Native SOAP save response: ' . $response['body']);
+    }
+
+    /**
+     * @return array{subjective:string, objective:string, assessment:string, plan:string}
+     */
+    private function generateDraft(CurlHandle $session, string $suffix): array
+    {
+        $panel = $this->request($session, 'GET', '/interface/modules/custom_modules/oe-mod-soap/public/draft-panel.php');
+        $panelToken = $this->csrfTokenFromPanel($panel['body']);
+        $marker = $this->marker($suffix);
+        $response = $this->request($session, 'POST', $this->draftEndpoint(), [
+            'input_text' => $marker,
+            'csrf_token_form' => $panelToken,
+        ]);
+        self::assertSame(200, $response['status']);
+        $result = json_decode($response['body'], true);
+        self::assertIsArray($result);
+        self::assertTrue($result['ok'] ?? false);
+        self::assertStringContainsString($marker, (string) ($result['draft'] ?? ''));
+
+        $sections = $result['sections'] ?? null;
+        self::assertIsArray($sections);
+        foreach (['subjective', 'objective', 'assessment', 'plan'] as $name) {
+            self::assertIsString($sections[$name] ?? null);
+        }
+        self::assertStringContainsString($marker, implode("\n", array_values($sections)));
+
+        return [
+            'subjective' => $sections['subjective'],
+            'objective' => $sections['objective'],
+            'assessment' => $sections['assessment'],
+            'plan' => $sections['plan'],
+        ];
+    }
+
+    private function csrfTokenFromPanel(string $body): string
+    {
+        self::assertSame(1, preg_match('/data-csrf-token="([^"]+)"/', $body, $matches));
+        $token = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
+        self::assertNotSame('', $token);
+        return $token;
+    }
+
+    private function hiddenValue(string $body, string $name): string
+    {
+        self::assertSame(
+            1,
+            preg_match('/name="' . preg_quote($name, '/') . '"\s+value="([^"]*)"/', $body, $matches),
+            'The native SOAP form includes the ' . $name . ' field.',
+        );
+        return html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
     }
 
     private function draftEndpoint(): string
