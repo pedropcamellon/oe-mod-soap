@@ -51,4 +51,13 @@ final class OpenEmrLifecycleGateway implements LifecycleGateway
     {
         require_once dirname(__DIR__, 2) . '/acl/acl_remove.php';
     }
+
+    public function removeAISettings(): void
+    {
+        \sqlStatementThrowException(
+            "DELETE FROM `globals`
+             WHERE LEFT(`gl_name`, CHAR_LENGTH('oe_mod_soap_ai_')) = 'oe_mod_soap_ai_'",
+            []
+        );
+    }
 }

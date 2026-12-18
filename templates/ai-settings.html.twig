@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ 'SOAP AI settings'|xlt }}</title>
+    {{ setupHeader(['common']) }}
+</head>
+<body>
+<div class="container mt-4">
+    <h1>{{ 'SOAP AI settings'|xlt }}</h1>
+    <p>{{ 'Current provider'|xlt }}:
+        <strong>{{ provider|text }}</strong>
+    </p>
+    <p>{{ 'Current model'|xlt }}:
+        <strong>{{ model|text }}</strong>
+    </p>
+    <p>
+        <a class="btn btn-link px-0" href="{{ configUrl|attr }}">
+            {{ 'Administration > Config'|xlt }}
+        </a>
+    </p>
+
+    {% if settingsError %}
+        <div class="alert alert-danger" role="alert">
+            {{ 'AI settings could not be loaded.'|xlt }}
+            {{ 'Reference'|xlt }}: {{ settingsError.referenceId|text }}
+        </div>
+    {% else %}
+        <button id="test-connection" class="btn btn-primary" type="button"
+                data-csrf-token="{{ csrfToken|attr }}"
+                data-test-url="{{ testConnectionUrl|attr }}"
+                data-testing-message="{{ 'Testing the AI connection...'|xla }}"
+                data-reference-label="{{ 'Reference'|xla }}"
+                data-endpoint-reachable-label="{{ 'Endpoint reachable'|xla }}"
+                data-model-available-label="{{ 'Model available'|xla }}"
+                data-fetch-error-message="{{ 'The AI connection test could not be completed.'|xla }}">
+            {{ 'Test connection'|xlt }}
+        </button>
+        <div id="test-result" class="alert mt-3" role="status" aria-live="polite" hidden></div>
+        <script src="{{ scriptUrl|attr }}"></script>
+    {% endif %}
+</div>
+</body>
+</html>

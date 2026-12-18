@@ -1,91 +1,162 @@
 # SOAP Note Tools
 
-SOAP Note Tools is an OpenEMR custom module. This issue establishes a reproducible development stack and a safe module-manager lifecycle; SOAP refinement and AI providers are not implemented here. Ollama support is added by issue #2.
+SOAP Note Tools is an OpenEMR custom module that turns a clinician's quick shorthand (or a pasted transcript) into a cleaner SOAP draft. It uses an OpenAI-compatible provider. The development default is a local Ollama model, and an offline mock provider is available for tests.
+
+This is a proof of concept. Use only synthetic data.
+
+![SOAP note refinement example showing the input and output of the SOAP note refinement process](image.png)
+
+## What it does
+
+The module adds a quick-input panel at the top of OpenEMR's SOAP form:
+
+1. The clinician types shorthand or pastes a transcript, then selects **Generate draft**.
+2. Only that input text is sent to the configured provider (maximum 10,000 characters). The four SOAP fields are not sent.
+3. The provider returns four sections: Subjective, Objective, Assessment, and Plan. A section with no facts in the input stays empty.
+4. What happens next depends on the note:
+   - **All four SOAP fields are empty:** the draft fills the four fields.
+   - **Any field has text:** a read-only "AI-refined version" box shows the labeled draft (`Subjective: …`, `Objective: …`, `Assessment: …`, `Plan: …`, separated by blank lines). The fields are not changed; the clinician copies what they want.
+5. Nothing is saved automatically. The clinician reviews the draft and uses OpenEMR's normal **Save**.
+
+Failures show a fixed message and a reference id that matches a server log entry. They never show provider responses, URLs, or secrets.
+
+OpenEMR core files are not changed. The module adds its script to the SOAP form through OpenEMR's `ScriptFilterEvent`, and the panel markup is a Twig template (`templates/soap-draft-panel.html.twig`).
+
+> [!WARNING]
+> The default `qwen2.5:0.5b` model is chosen to make development fast, not for quality. It can change, drop, or invent facts, and can put facts in the wrong section. Always review the draft. Model selection and evaluation are tracked in issue #6.
 
 ## Supported versions
 
-- OpenEMR 8.x, minimum 8.0.0.
-- PHP `>=8.2 <9.0`, matching the OpenEMR 8.0.0 Composer requirement. OpenEMR 8.6.0 requires PHP `>=8.4.0`; its pinned image currently runs PHP 8.5.13.
-- Docker development uses `openemr/openemr:8.6.0`.
+- OpenEMR 8.x, minimum 8.0.0. Docker development uses `openemr/openemr:8.6.0`.
+- PHP `>=8.2 <9.0`, matching OpenEMR 8.0.0. OpenEMR 8.6.0 requires PHP `>=8.4.0`; its image runs PHP 8.5.
 
 The module is installed at `interface/modules/custom_modules/oe-mod-soap`.
 
-## Prerequisites and setup
+## Quick start
 
 Install Docker with the Compose v2 plugin, then from this repository:
 
 ```sh
 docker compose up -d
-docker compose ps
-curl -k -L https://localhost:9310/interface/login/login.php
+docker compose exec ollama ollama pull qwen2.5:0.5b
 ```
 
-The default HTTP and HTTPS ports are `8310` and `9310`. Set `OPENEMR_HTTP_PORT` and `OPENEMR_HTTPS_PORT` in an ignored local `.env` file to override them. The default local-only credentials are OpenEMR `admin` / `pass`, and MariaDB `root` / `root` plus `openemr` / `openemr`. Set credential environment variables or local `.env` values to change them; never commit `.env`.
+- OpenEMR: http://localhost:8310 or https://localhost:9310, user `admin`, password `pass`.
+- MariaDB: `root` / `root` and `openemr` / `openemr`, private to the Compose network.
+- Override ports with `OPENEMR_HTTP_PORT` and `OPENEMR_HTTPS_PORT`, and credentials with their environment variables, in an ignored local `.env` file. Never commit `.env`.
 
-Compose installs Composer dependencies, waits for MariaDB, then copies the read-only checkout into a tag-specific module runtime volume because OpenEMR locks its module tree during setup. The `.env` file and Git metadata are excluded from that copy. MariaDB is private to the Compose network; a development-only MariaDB client option disables SSL because this local database has no TLS certificates. Do not reuse these local settings in production. Database, sites, logs, Composer cache, and module runtime volumes include the OpenEMR tag, so changing `OPENEMR_TAG` keeps data isolated. Only use synthetic data.
+Then install the module (see [Install and lifecycle](#install-and-lifecycle)), open a patient encounter, and add or open a SOAP form.
 
-To stop the stack without deleting data:
+Stop the stack with `docker compose down`. `docker compose down -v` also deletes this project's volumes; use it only to reset the synthetic environment.
+
+How the stack works:
+
+- Compose installs Composer dependencies, waits for MariaDB, then copies the read-only checkout into a module runtime volume, because OpenEMR locks its module tree during setup. `.env` and Git metadata are not copied.
+- Code changes reach OpenEMR on restart: `docker compose restart openemr`.
+- Volume names include the OpenEMR tag, so changing `OPENEMR_TAG` keeps data separate.
+- The MariaDB client disables SSL because this local database has no certificates. Do not reuse these settings in production.
+
+## Configuration
+
+Settings are in **Administration > Config > SOAP Refinement**:
+
+- Provider: `openai_compatible` (default) or `mock`.
+- Base URL: `http://ollama:11434/v1`.
+- Model: `qwen2.5:0.5b`.
+- API key: optional, stored encrypted.
+- Timeout: 60 seconds.
+- Allow remote endpoints: off.
+
+Admins can check the settings from **Admin > SOAP AI settings** with the **Test connection** button.
+
+Set the provider to `mock` to work without a network. It returns the input, whitespace-normalized, as the Subjective section.
+
+### Endpoint guard
+
+- Endpoints must resolve to loopback, private (RFC 1918), IPv6 unique-local, or link-local addresses unless an admin allows remote endpoints.
+- Hosts that do not resolve are always rejected.
+- Redirects are disabled, and DNS answers are pinned to the checked addresses when cURL is available.
+- Invalid settings and blocked endpoints fail before any request is sent.
+
+## Privacy and logging
+
+- The default destination is local Ollama on the Compose network.
+- Remote endpoints are for synthetic text only until the service, BAA, access, retention, and data flow are reviewed.
+- Note text, model responses, URLs, and API keys are never logged. A failure logs only a reference id, provider id, error code, HTTP status, exception class, and latency.
+- Keep Ollama request logging (`OLLAMA_DEBUG_LOG_REQUESTS`) off.
+- Known limitation: OpenEMR's Config page puts decrypted encrypted settings in its HTML (admins only). A production UI should use a secret field that stays blank and is replaced only on save.
+
+## Command-line checks
+
+Run the CLI as `apache` inside the OpenEMR container:
 
 ```sh
-docker compose down
+docker compose exec --user apache openemr php /var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-mod-soap/bin/ai-check.php
+docker compose exec --user apache openemr php /var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-mod-soap/bin/ai-check.php --refine-sample
+./tests/smoke/ai.sh
 ```
 
-`docker compose down -v` deletes this Compose project's persistent volumes. Use it only when you intentionally want to reset the synthetic development environment.
+- The first command checks that the endpoint is reachable and the model is available. It does not check clinical accuracy.
+- `--refine-sample` refines a built-in synthetic note and reports only success, output length, and latency. It never prints the model response.
+- `tests/smoke/ai.sh` runs both against Ollama.
+- A failed check prints a fixed message and a reference id, never the API key or URL.
 
-## Manage Modules installation and lifecycle
+## Install and lifecycle
 
-1. Sign in at [https://localhost:9310](https://localhost:9310) as `admin`.
-2. Open **Modules > Manage Modules**. OpenEMR discovers the module directory; if it is not listed, use the page's **Register** action for `oe-mod-soap`.
-3. Select **Install** for **SOAP Note Tools**. This creates its `mod_soap_settings` table and the `soap_tools / soap_note_refine` ACL object.
-4. Select **Enable**. The module bootstrap loads; this development skeleton has no user-facing SOAP workflow yet.
-5. Select **Disable** to turn the module off. Disable does not delete module settings or other module data, and does not affect normal OpenEMR operation.
-6. Select **Unregister** to remove the module from OpenEMR's registered-module list. The module removes its ACL section but deliberately retains its module-owned tables and rows.
+1. Sign in as `admin`.
+2. Open **Modules > Manage Modules**. If **SOAP Note Tools** is not listed, select **Register** for `oe-mod-soap`.
+3. Select **Install**. This creates the `mod_soap_settings` table and the `soap_tools / soap_note_refine` ACL object.
+4. Select **Enable**. The module adds **SOAP Refinement** to **Administration > Config**, **SOAP AI settings** to the Admin menu, and the panel to the SOAP form.
+5. **Disable** turns the module off without deleting settings or data.
+6. **Unregister** removes the module from OpenEMR's list, its ACL section, and its `oe_mod_soap_ai_*` settings. The `mod_soap_settings` table stays.
 
-Install and SQL-upgrade operations use idempotent `CREATE TABLE IF NOT EXISTS` and a unique-key upsert. ACL setup checks OpenEMR's GACL APIs for an existing section and object before adding them. OpenEMR's installer executes `table.sql`; its SQL upgrade path processes versioned files under `sql/`. The `1_0_0-to-1_0_1_upgrade.sql` migration uses the same repeatable schema and seed operations.
+Install and upgrade SQL is safe to repeat (`CREATE TABLE IF NOT EXISTS` and a unique-key upsert). ACL setup checks for an existing section and object before adding them. OpenEMR runs `table.sql` on install and versioned files under `sql/` on upgrade.
 
-### Data retention and explicit deletion
+### Data retention
 
-Unregistering retains all module tables by default. This is intentional: future module-owned tables may contain sensitive clinical material, and removal must not silently erase it. Before any destructive cleanup, take a verified backup and obtain the appropriate explicit retention/deletion approval. After confirming the exact module-owned tables, an administrator can explicitly delete this initial settings table with:
+Unregistering keeps all module-owned tables on purpose: later tables may hold clinical material, and removing the module must not silently erase it. To delete the data, take a verified backup, get approval, confirm the exact tables, then run:
 
 ```sql
 DROP TABLE IF EXISTS mod_soap_settings;
 ```
 
-Do not drop or modify OpenEMR core tables as part of module cleanup.
+Never drop or change OpenEMR core tables as part of module cleanup.
 
 ## Tests and checks
 
-Install test tools with the same Composer container used by Compose:
+Install test tools with the Compose Composer container:
 
 ```sh
 docker compose run --rm composer
 ```
 
-Run PHPUnit:
+PHPUnit (offline; HTTP is mocked with Guzzle's `MockHandler`):
 
 ```sh
 docker compose run --rm --entrypoint sh composer -c './vendor/bin/phpunit --configuration phpunit.xml'
 ```
 
-Run PHPStan:
+PHPStan:
 
 ```sh
 docker compose run --rm --entrypoint sh composer -c './vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress --memory-limit=512M'
 ```
 
-Lint all module PHP files:
+PHP lint:
 
 ```sh
 docker compose run --rm --entrypoint sh composer -c 'find . -type d \( -name vendor -o -name .git \) -prune -o -type f -name "*.php" -print0 | xargs -0 -n1 php -l'
 ```
 
-Run the end-to-end lifecycle check against the running stack:
+Lifecycle smoke test against the running stack:
 
 ```sh
 ./tests/smoke/lifecycle.sh
 ```
 
-The smoke check uses only synthetic module state. It invokes OpenEMR's `InstModuleTable` registration, SQL installation, enable/disable, and unregister methods and the module-manager listener callbacks directly from CLI to avoid browser session and CSRF setup. It repeats installation, executes the module bootstrap while enabled, verifies module/settings/ACL state, and checks that OpenEMR still serves its login page while enabled and disabled.
+The lifecycle test uses only synthetic module state. It calls OpenEMR's module install, enable, disable, and unregister methods from the CLI, so it needs no browser session. It checks module, settings, and ACL state, that AI settings are removed, and that OpenEMR still serves its login page. It unregisters the module, so register and install it again afterwards.
+
+Guzzle is a dev dependency for tests. At runtime the module uses OpenEMR's own autoloader and Guzzle, and does not load its own `vendor/`.
 
 ## License
 

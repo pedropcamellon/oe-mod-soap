@@ -1,16 +1,19 @@
 # Design notes
 
-## Scope for issue #1
+## Implemented scope
 
-- Provide a reproducible OpenEMR 8.x development stack and a standard Modules > Manage Modules installation path.
-- Store only minimal module-owned lifecycle state in `mod_soap_settings`; register one ACL section/object (`soap_tools / soap_note_refine`) without granting any new role permissions.
+- Provide a reproducible OpenEMR 8.x development stack and standard Modules > Manage Modules installation path.
+- Store minimal module lifecycle state in `mod_soap_settings`; register one ACL section/object (`soap_tools / soap_note_refine`) without granting new role permissions.
+- Provide local Ollama as the default OpenAI-compatible endpoint, a provider contract, safe typed failures, and deterministic offline mock provider.
+- The SOAP form's top quick-input panel accepts shorthand or transcript. **Generate draft** sends only this text (maximum 10,000 characters), not the four structured fields. With all fields empty at click time, it places the four returned JSON sections into the fields; if any field has text, it shows a read-only labeled draft and leaves the fields unchanged. Nothing is saved automatically.
+- The OpenAI-compatible provider validates JSON keys and string values for subjective, objective, assessment, and plan; the mock deterministically puts normalized input in subjective. Non-empty sections are returned as labeled text.
+- Remote endpoints are synthetic-text-only until reviewed. The default `qwen2.5:0.5b` can change or omit facts; connection checks confirm availability only, not clinical accuracy. Model selection and evaluation are deferred to issue #6.
+- Register AI settings in Administration > Config; validate endpoints and reject non-local addresses unless remote use is explicitly allowed.
 - Keep install and SQL-upgrade operations repeatable. OpenEMR runs `table.sql` for custom module installation and uses versioned files in `sql/` for upgrades.
-- Disablement performs no destructive work. Unregister removes this module's ACL section but retains every module-owned table and row.
-- Explicit deletion requires a deliberate administrator action after a verified backup and retention review. The current initial table is `mod_soap_settings`.
-- Do not write to OpenEMR core tables except for normal OpenEMR module-manager operations.
-- Use synthetic data only. Do not log note text, credentials, or other sensitive values.
-
-SOAP refinement, hosted-model configuration, Ollama integration, and audit storage are out of scope for issue #1.
+- Disablement performs no destructive work. Unregister removes this module's ACL section and AI configuration globals but retains module-owned tables.
+- Explicit deletion of clinical or audit data requires a deliberate administrator action after a verified backup and retention review. The initial lifecycle table is `mod_soap_settings`.
+- Do not write to OpenEMR core tables except for normal module-manager and AI-global lifecycle operations.
+- Use synthetic data only. Note text and credentials are not written to ordinary logs; do not log prompts, responses, or endpoint URLs.
 
 ## Later design questions
 
@@ -20,3 +23,5 @@ SOAP refinement, hosted-model configuration, Ollama integration, and audit stora
 - Is read-only FHIR `DocumentReference` exposure useful, and how should it avoid conflicts with core routes?
 - Which route, stable-identifier, authorization, sensitivity, and LOINC type approaches should be reviewed with OpenEMR maintainers?
 - Should this module be retired if equivalent functionality is added to core?
+- Replace the admin-only decrypted API-key display with a blank-on-save secret field before production use.
+- If cURL is unavailable in the runtime PHP build, add an equivalent mechanism to pin the checked DNS answers before HTTP requests.

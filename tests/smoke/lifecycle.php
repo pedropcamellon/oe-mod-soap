@@ -81,6 +81,11 @@ if (($disabledModule['mod_active'] ?? null) != 0) {
 }
 assertLoginPageIsAvailable();
 
+$globalProbe = 'oe_mod_soap_ai_smoke_probe_' . bin2hex(random_bytes(5));
+sqlStatementThrowException(
+    'INSERT INTO globals (gl_name, gl_index, gl_value) VALUES (?, 0, ?)',
+    [$globalProbe, 'synthetic']
+);
 if ($moduleTable->unRegister($moduleId) !== 'success') {
     throw new RuntimeException('OpenEMR did not unregister the module.');
 }
@@ -95,8 +100,11 @@ if (is_array($remainingModule) || ($retainedSettings['row_count'] ?? null) != 1)
 if ($acl->get_object_section_section_id('SOAP Note Tools', 'soap_tools', 'ACO')) {
     throw new RuntimeException('Unregister did not remove the module ACL section.');
 }
+if (is_array(sqlQuery('SELECT gl_name FROM globals WHERE gl_name = ?', [$globalProbe]))) {
+    throw new RuntimeException('Unregister did not remove the module AI globals.');
+}
 
-echo "Synthetic module lifecycle smoke test passed; module settings retained.\n";
+echo "Synthetic module lifecycle smoke test passed; AI globals removed and module table retained.\n";
 
 function assertLoginPageIsAvailable(): void
 {

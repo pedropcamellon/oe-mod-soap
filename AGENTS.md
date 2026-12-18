@@ -5,4 +5,4 @@
 - Test lifecycle changes with the synthetic-data smoke script. Do not use real patient data.
 - Never put patient note text, credentials, or other sensitive values in logs, fixtures, screenshots, or commits.
 - Keep all module-owned tables under the `mod_soap_` prefix. Do not change OpenEMR core tables.
-- Unregistering the module retains its data. Drop module-owned tables only after an explicit, reviewed deletion decision.
+- Unregistering the module may remove its own OpenEMR configuration settings, including AI globals. Deleting module-owned clinical or audit data requires a separate review and explicit approval; those records remain governed by issue #4.

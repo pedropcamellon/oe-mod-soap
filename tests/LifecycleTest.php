@@ -50,12 +50,16 @@ final class LifecycleTest extends TestCase
         self::assertSame(['soap_note_refine'], $gateway->aclObjects);
     }
 
-    public function testUnregisterRemovesAclAndRetainsModuleSettings(): void
+    public function testUnregisterRemovesAIGlobalsAndAclButRetainsModuleSettings(): void
     {
         $gateway = new InMemoryLifecycleGateway();
         $lifecycle = new ModuleLifecycle($gateway);
         $lifecycle->install();
         $gateway->settings['contributor_setting'] = 'kept';
+        $gateway->globals = [
+            'oe_mod_soap_ai_model' => 'qwen2.5:0.5b',
+            'other_module_setting' => 'kept',
+        ];
 
         $lifecycle->unregister();
 
@@ -63,6 +67,7 @@ final class LifecycleTest extends TestCase
             ['lifecycle_initialized' => '1', 'contributor_setting' => 'kept'],
             $gateway->settings
         );
+        self::assertSame(['other_module_setting' => 'kept'], $gateway->globals);
         self::assertSame([], $gateway->aclObjects);
     }
 }
@@ -74,6 +79,9 @@ final class InMemoryLifecycleGateway implements LifecycleGateway
 
     /** @var list<string> */
     public array $aclObjects = [];
+
+    /** @var array<string, string> */
+    public array $globals = [];
 
     public int $settingsTableCount = 0;
 
@@ -93,5 +101,14 @@ final class InMemoryLifecycleGateway implements LifecycleGateway
     public function removeAcl(): void
     {
         $this->aclObjects = [];
+    }
+
+    public function removeAISettings(): void
+    {
+        foreach (array_keys($this->globals) as $key) {
+            if (str_starts_with($key, 'oe_mod_soap_ai_')) {
+                unset($this->globals[$key]);
+            }
+        }
     }
 }

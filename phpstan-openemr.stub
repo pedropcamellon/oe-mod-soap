@@ -1,11 +1,87 @@
 <?php
 
 namespace {
+    function xlt(string $string): string
+    {
+    }
+
     /**
      * @param array<int|string, mixed> $binds
      */
     function sqlStatementThrowException(string $sql, array $binds = []): mixed
     {
+    }
+}
+
+namespace OpenEMR\Core {
+    class OEGlobalsBag
+    {
+        public static function getInstance(): self
+        {
+        }
+
+        public function get(string $key, mixed $default = null): mixed
+        {
+        }
+
+        public function getKernel(): object
+        {
+        }
+    }
+}
+
+namespace OpenEMR\Common\Crypto {
+    class CryptoGen
+    {
+        public function decryptStandard(?string $value): false|string
+        {
+        }
+    }
+}
+
+namespace OpenEMR\Events\Globals {
+    class GlobalsInitializedEvent
+    {
+        public const EVENT_HANDLE = 'globals.handle';
+
+        public function getGlobalsService(): \OpenEMR\Services\Globals\GlobalsService
+        {
+        }
+    }
+}
+
+namespace OpenEMR\Services\Globals {
+    class GlobalSetting
+    {
+        public const DATA_TYPE_BOOL = 'bool';
+        public const DATA_TYPE_ENCRYPTED = 'encrypted';
+        public const DATA_TYPE_NUMBER = 'num';
+        public const DATA_TYPE_TEXT = 'text';
+
+        public function __construct(
+            mixed $label,
+            string $dataType,
+            mixed $default,
+            mixed $description,
+            bool $isUserSetting = false
+        ) {
+        }
+    }
+
+    class GlobalsService
+    {
+        /** @return array<string, mixed> */
+        public function getGlobalsMetadata(): array
+        {
+        }
+
+        public function createSection(mixed $section, mixed $beforeSection = false): void
+        {
+        }
+
+        public function appendToSection(mixed $section, mixed $key, GlobalSetting $global): void
+        {
+        }
     }
 }
 
@@ -19,6 +95,13 @@ namespace OpenEMR\Common\Acl {
         public static function addObjectAcl(string $section, string $sectionTitle, string $object, string $objectTitle): void
         {
         }
+    }
+}
+
+namespace Symfony\Component\EventDispatcher {
+    interface EventDispatcherInterface
+    {
+        public function addListener(string $eventName, callable $listener, int $priority = 0): void;
     }
 }
 

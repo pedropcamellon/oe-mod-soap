@@ -9,8 +9,6 @@
 
 namespace OpenEMR\Modules\Soap;
 
-require_once __DIR__ . '/vendor/autoload.php';
-
 /**
  * @global OpenEMR\Core\ModulesClassLoader $classLoader
  */
@@ -19,5 +17,9 @@ $classLoader->registerNamespaceIfNotExists(
     __DIR__ . DIRECTORY_SEPARATOR . 'src'
 );
 
-$bootstrap = new Bootstrap();
+/**
+ * @var \Symfony\Component\EventDispatcher\EventDispatcherInterface $eventDispatcher
+ */
+$eventDispatcher ??= \OpenEMR\Core\OEGlobalsBag::getInstance()->getKernel()->getEventDispatcher();
+$bootstrap = new Bootstrap($eventDispatcher);
 $bootstrap->subscribeToEvents();
