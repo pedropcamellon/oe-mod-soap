@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-if (!in_array(getenv('OE_SOAP_IT_COMPOSE_PROJECT'), ['oe-mod-soap-it', 'oe-mod-soap-e2e'], true)) {
-    throw new RuntimeException('The module may only be installed through an isolated test project.');
+if (getenv('OE_SOAP_IT_COMPOSE_PROJECT') !== 'oe-mod-soap-it') {
+    throw new RuntimeException('The module may only be installed through the isolated integration-test project.');
 }
 
 $openEmrRoot = '/var/www/localhost/htdocs/openemr';
