@@ -1,0 +1,42 @@
+<section class="card border border-light mb-3"
+         data-soap-ai="panel"
+         data-draft-url="{{ draftUrl|attr }}"
+         data-csrf-token="{{ csrfToken|attr }}"
+         data-empty-message="{{ 'Enter text to refine.'|xla }}"
+         data-placement-note="{{ 'Draft placed in the SOAP fields. Review before saving.'|xla }}"
+         data-review-note="{{ 'Review before saving. Nothing is saved automatically.'|xla }}"
+         data-reference-label="{{ 'Reference'|xla }}"
+         data-failure-message="{{ 'The AI draft could not be generated. Refresh the page and try again.'|xla }}">
+    <div class="card-body">
+        <div class="form-group">
+            <label for="soap-ai-input" class="font-weight-bold d-block">{{ 'Clinician’s original text'|xlt }}</label>
+            <textarea id="soap-ai-input"
+                      class="form-control"
+                      data-soap-ai="input"
+                      rows="4"
+                      maxlength="10000"
+                      placeholder="{{ 'pt says knee hurts for 2 weeks worse walking. no trauma. swelling sometimes. taking ibuprofen.'|xla }}"></textarea>
+            <button type="button" class="btn btn-outline-primary mt-2" data-soap-ai="button">
+                {{ 'Generate draft'|xlt }}
+            </button>
+            <small class="text-muted d-block mt-1" data-soap-ai="helper">
+                {{ 'Type casual notes or paste a transcript.'|xlt }}
+            </small>
+            <div class="alert alert-warning mt-2"
+                 data-soap-ai="feedback"
+                 role="alert"
+                 hidden></div>
+        </div>
+        <div class="form-group mt-3" data-soap-ai="output-group" hidden>
+            <label for="soap-ai-output" class="font-weight-bold d-block">{{ 'AI-refined version'|xlt }}</label>
+            <textarea id="soap-ai-output"
+                      class="form-control"
+                      data-soap-ai="output"
+                      rows="8"
+                      readonly></textarea>
+        </div>
+        <small class="text-muted d-block mt-2" data-soap-ai="review-note">
+            {{ 'Review before saving. Nothing is saved automatically.'|xlt }}
+        </small>
+    </div>
+</section>

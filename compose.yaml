@@ -18,6 +18,17 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
 
+  ollama:
+    image: ollama/ollama:0.5.7
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
   composer:
     image: composer:2
     working_dir: /app
@@ -35,6 +46,8 @@ services:
         condition: service_healthy
       composer:
         condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
     command:
       - /bin/sh
       - -c
@@ -43,7 +56,7 @@ services:
         module_dir=/var/www/localhost/htdocs/openemr/interface/modules/custom_modules/oe-mod-soap &&
         mkdir -p "$$module_dir" &&
         find "$$module_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} + &&
-        tar -C /module-source --exclude=.git --exclude=.env --exclude='.env.*' -cf - . | tar -C "$$module_dir" -xf - &&
+        tar -C /module-source --exclude=.git --exclude=vendor --exclude=.env --exclude='.env.*' -cf - . | tar -C "$$module_dir" -xf - &&
         chown -R apache:root "$$module_dir" &&
         exec ./openemr.sh
     environment:
@@ -86,3 +99,5 @@ volumes:
     name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_sites
   openemr_logs:
     name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_logs
+  ollama_models:
+    name: ${COMPOSE_PROJECT_NAME:-oe-mod-soap}_${OPENEMR_TAG:-8.6.0}_ollama

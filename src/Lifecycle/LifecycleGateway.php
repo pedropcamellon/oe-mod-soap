@@ -11,4 +11,6 @@ interface LifecycleGateway
     public function ensureAcl(): void;
 
     public function removeAcl(): void;
+
+    public function removeAISettings(): void;
 }

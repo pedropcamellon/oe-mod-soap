@@ -30,6 +30,7 @@ final class ModuleLifecycle
 
     public function unregister(): void
     {
+        $this->gateway->removeAISettings();
         $this->gateway->removeAcl();
     }
 
