@@ -75,7 +75,7 @@ Settings are in **Administration > Config > SOAP Refinement**:
 
 Admins can check the settings from **Admin > SOAP AI settings** with the **Test connection** button.
 
-Set the provider to `mock` to work without a network. It returns the input, whitespace-normalized, as the Subjective section.
+Set the provider to `mock` to work without a network. It deterministically keeps the trimmed input in Subjective, collapsing runs of spaces and tabs while preserving line breaks, and fills the other sections with fixed placeholders: `Mock objective.`, `Mock assessment.`, and `Mock plan.` The mock does not parse section labels or generate clinical facts.
 
 An operator may set the non-empty process environment variable `OE_MOD_SOAP_AI_PROVIDER` to override the stored provider. This is server-controlled configuration, not a request parameter; it is intended mainly for tests and CI.
 
@@ -175,6 +175,14 @@ Run the integration suite with:
 The wrapper requires Docker Compose v2.24.4 or later. It starts a separate `oe-mod-soap-it` Compose project on port 8311, with its own database and volumes, installs and enables the module, seeds synthetic fixtures, then runs the HTTP tests with the offline `mock` provider. It does not use or alter the development stack. The stack stays up for quick reruns; pass `--down` to remove its containers and network after the run. The wrapper treats skipped tests as failures. For the high-sensitivity case, the test briefly grants user A access to open that encounter through OpenEMR's normal encounter page, then revokes the grant before posting to the draft endpoint.
 
 Guzzle is a dev dependency for tests. At runtime the module uses OpenEMR's own autoloader and Guzzle, and does not load its own `vendor/`.
+
+### JavaScript tests
+
+Run the browser-side tests with Node.js 22 and jsdom:
+
+```sh
+docker run --rm -v "$PWD":/app -w /app node:22-alpine sh -c 'npm ci && npm run test:js'
+```
 
 ## License
 

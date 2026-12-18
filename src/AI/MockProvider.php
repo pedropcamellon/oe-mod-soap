@@ -11,10 +11,18 @@ final class MockProvider implements RefinementProviderInterface
         return ConnectionResult::success();
     }
 
+    /**
+     * Keeps normalized input in Subjective and fills the other sections with fixed mock placeholders.
+     */
     public function refine(string $noteText): RefinementResult
     {
         $text = trim($noteText);
         $text = (string) preg_replace('/[ \t]+/', ' ', $text);
-        return RefinementResult::success(new SoapSections($text, '', '', ''));
+        return RefinementResult::success(new SoapSections(
+            $text,
+            'Mock objective.',
+            'Mock assessment.',
+            'Mock plan.'
+        ));
     }
 }
