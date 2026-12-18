@@ -12,46 +12,21 @@ The module adds a quick-input panel at the top of OpenEMR's SOAP form:
 
 1. The clinician types shorthand or pastes a transcript, then selects **Generate draft**.
 2. Only that input text is sent to the configured provider (maximum 10,000 characters). The four SOAP fields are not sent.
-3. The provider returns four sections: Subjective, Objective, Assessment, and Plan. A section with no facts in the input stays empty.
+3. The provider returns four validated JSON sections: Subjective, Objective, Assessment, and Plan. A section with no facts in the input stays empty.
 4. What happens next depends on the note:
-   - **All four SOAP fields are empty:** the draft fills the four fields.
-   - **Any field has text:** a read-only "AI-refined version" box shows the labeled draft (`Subjective: …`, `Objective: …`, `Assessment: …`, `Plan: …`, separated by blank lines). The fields are not changed; the clinician copies what they want.
+   - **All four SOAP fields are empty when submitted and still empty when the response arrives:** the draft fills the four fields.
+   - **Any field has text at either point:** a read-only "AI-refined version" box shows the labeled draft (`Subjective: …`, `Objective: …`, `Assessment: …`, `Plan: …`, separated by blank lines). The fields are not changed; the clinician copies what they want.
 5. Nothing is saved automatically. The clinician reviews the draft and uses OpenEMR's normal **Save**.
 
 Failures show a fixed message and a reference id that matches a server log entry. They never show provider responses, URLs, or secrets.
 
-OpenEMR core files are not changed. The module adds its script to the SOAP form through OpenEMR's `ScriptFilterEvent`, and the panel markup is a Twig template (`templates/soap-draft-panel.html.twig`).
+OpenEMR core files are not changed. Apart from OpenEMR's normal module-manager and AI-global lifecycle operations, the module does not write to OpenEMR core tables or save note/encounter content. Its own lifecycle state is in `mod_soap_settings`. The module adds its scripts to the SOAP form through OpenEMR's `ScriptFilterEvent`, and the panel markup is a Twig template (`templates/soap-draft-panel.html.twig`). For the high-level implementation flows, see [How it works](docs/DESIGN.md).
 
 ## How access works
 
-```mermaid
-sequenceDiagram
-  participant P as SOAP page (draft panel)
-  participant D as module public/draft.php
-  participant G as SoapAccessGuard
-  participant L as LLM provider
-  P->>D: POST input_text, csrf_token_form
-  D->>D: signed in?
-  D->>D: CSRF valid?
-  D->>G: check()
-  G->>G: module ACL soap_tools/soap_note_refine, SOAP form ACL
-  G->>G: session pid and encounter present
-  G->>G: EncounterSensitivityGuard::mayOpen(pid, encounter)
-  G-->>D: allow or deny
-  alt access allowed
-    D->>L: refine the text
-    L-->>D: draft
-    D-->>P: draft (clinician reviews and saves through the native SOAP form)
-  else access denied
-    D-->>P: Access denied.
-  end
-```
-
-- The endpoint accepts only `input_text` and `csrf_token_form`. It checks the signed-in session, then CSRF, then access; access denials return the generic message "Access denied."
-- The guard checks the `soap_tools/soap_note_refine` module ACL, SOAP form ACL, presence of the session patient and encounter, and `EncounterSensitivityGuard::mayOpen(pid, encounter)`, which also refuses an encounter the patient does not have.
-- Like OpenEMR's native forms, the module uses the session's current patient and visit; multi-window patient swaps (openemr/openemr#16013) are a core issue the module doesn't work around.
-- An administrator must grant `soap_tools/soap_note_refine`; installation grants no permission.
-- Therapy-group encounters are not supported yet.
+- Draft requests require a signed-in session, a valid CSRF token, the module ACL, the SOAP form ACL, and access to the session's current patient and encounter.
+- The module follows native SOAP form session context and adds no therapy-group rules. It does not work around the core multi-window context gap.
+- See [Access checks](docs/DESIGN.md#access-checks) for the exact check order and implementation.
 
 > [!WARNING]
 > The default `qwen2.5:0.5b` model is chosen to make development fast, not for quality. It can change, drop, or invent facts, and can put facts in the wrong section. Always review the draft. Model selection and evaluation are tracked in issue #6.
@@ -107,7 +82,7 @@ An operator may set the non-empty process environment variable `OE_MOD_SOAP_AI_P
 ### Endpoint guard
 
 - Endpoints must resolve to loopback, private (RFC 1918), IPv6 unique-local, or link-local addresses unless an admin allows remote endpoints.
-- Hosts that do not resolve are always rejected.
+- Hosts that do not resolve are always rejected; every resolved address is checked.
 - Redirects are disabled, and DNS answers are pinned to the checked addresses when cURL is available.
 - Invalid settings and blocked endpoints fail before any request is sent.
 
@@ -115,7 +90,7 @@ An operator may set the non-empty process environment variable `OE_MOD_SOAP_AI_P
 
 - The default destination is local Ollama on the Compose network.
 - Remote endpoints are for synthetic text only until the service, BAA, access, retention, and data flow are reviewed.
-- Note text, model responses, URLs, and API keys are never logged. A failure logs only a reference id, provider id, error code, HTTP status, exception class, and latency.
+- Prompt/note text, model responses, URLs, and API keys are never logged. A failure logs only a reference id, provider id, error code, HTTP status, exception class, and latency.
 - Keep Ollama request logging (`OLLAMA_DEBUG_LOG_REQUESTS`) off.
 - Known limitation: OpenEMR's Config page puts decrypted encrypted settings in its HTML (admins only). A production UI should use a secret field that stays blank and is replaced only on save.
 
@@ -141,7 +116,7 @@ docker compose exec --user apache openemr php /var/www/localhost/htdocs/openemr/
 3. Select **Install**. This creates the `mod_soap_settings` table and the `soap_tools / soap_note_refine` ACL object.
 4. Select **Enable**. The module adds **SOAP Refinement** to **Administration > Config**, **SOAP AI settings** to the Admin menu, and the panel to the SOAP form.
 5. **Disable** turns the module off without deleting settings or data.
-6. **Unregister** removes the module from OpenEMR's list, its ACL section, and its `oe_mod_soap_ai_*` settings. The `mod_soap_settings` table stays.
+6. **Unregister** removes the module from OpenEMR's list, its ACL section, and its `oe_mod_soap_ai_*` settings. The `mod_soap_settings` table and any other module-owned tables stay.
 
 Install and upgrade SQL is safe to repeat (`CREATE TABLE IF NOT EXISTS` and a unique-key upsert). ACL setup checks for an existing section and object before adding them. OpenEMR runs `table.sql` on install and versioned files under `sql/` on upgrade.
 
