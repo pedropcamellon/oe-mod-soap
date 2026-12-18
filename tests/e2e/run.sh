@@ -88,4 +88,6 @@ npm ci --no-audit --no-fund
 OPENEMR_BASE_URL=http://localhost:8312 \
 OE_USER="${OE_USER:-soap_it_user_a}" \
 OE_PASS="${OE_PASS:-SoapItTest-2026!}" \
+OE_ADMIN_USER="${OE_ADMIN_USER:-${OE_USER:-admin}}" \
+OE_ADMIN_PASS="${OE_ADMIN_PASS:-${OE_PASS:-pass}}" \
     npm run test:e2e -- "$@"
